@@ -2,7 +2,8 @@
 import { createGame, move, dig, useItem, advance, setCursor, MIN_PLAYERS, MAX_PLAYERS } from './logic.js';
 import { MIN_LEVELS, MAX_LEVELS } from './biomes.js';
 import { computeAwards } from './awards.js';
-import { drawGame, drawAward, W, H, tileRect } from './render.js';
+import { drawGame, drawAward, drawDescent, W, H, tileRect, BTN, hitBtn } from './render.js';
+import { digOutcome, digTiming, foundMessage, stepCounter, descentTiming } from './fx.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { createAudio } from './audio.js';
 
@@ -14,6 +15,7 @@ const audio = createAudio();
 const params = new URLSearchParams(location.search);
 const settings = {
   count: 2, levels: 10, stealCost: 0, music: true, sound: true,
+  reduceMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   names: ['', '', '', ''], avatars: [0, 1, 2, 3],
   seed: params.get('seed') ?? '',
 };
@@ -83,6 +85,7 @@ function buildMenu() {
   fsSound.append(el('div', { class: 'row' },
     el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.music, onchange: (e) => { settings.music = e.target.checked; audio.setMusicOn(settings.music); } }), 'Music'),
     el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.sound, onchange: (e) => { settings.sound = e.target.checked; audio.setSfxOn(settings.sound); } }), 'Sound effects'),
+    el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.reduceMotion, onchange: (e) => { settings.reduceMotion = e.target.checked; } }), 'Calm mode (less movement)'),
     el('label', { class: 'inline' }, 'Map seed (optional):', el('input', { type: 'number', min: 0, max: 4294967295, value: settings.seed, ariaLabel: 'Map seed', oninput: (e) => { settings.seed = e.target.value; } }))));
   menu.append(fsSound);
 
@@ -98,7 +101,7 @@ function startGame() {
   for (let i = 0; i < settings.count; i++) players.push({ name: settings.names[i].trim() || `Player ${i + 1}`, avatar: settings.avatars[i] });
   game = createGame({ seed, players, levels: settings.levels, stealCost: settings.stealCost });
   awards = null;
-  ui = { t: 0, banner: null, toast: null, particles: [], confirmQuit: false };
+  ui = { t: 0, banner: null, toast: null, particles: [], confirmQuit: false, anim: null, descent: null, found: null, fx: [], shake: null, hover: null, money: game.players.map((p) => p.money), moneyPop: {}, lastTick: 0 };
   screen = 'game';
   menu.hidden = true; canvas.hidden = false;
   audio.playMusic(game.ladder[0]);
@@ -113,8 +116,10 @@ function toMenu() {
 }
 
 const COLORS = { coin: '#ffd23f', gem: '#42e8ff', key: '#ffd23f', sand: '#d9c08a' };
+const motion = () => (settings.reduceMotion ? 0 : 1);
 
 function burst(x, y, color, n = 10) {
+  if (!motion()) return;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, sp = 90 + (i % 3) * 50;
     ui.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.8, color, size: 4 + (i % 3) });
@@ -127,6 +132,13 @@ function floatText(x, y, label, color) {
 
 function toast(text, secs = 3) { ui.toast = { text, until: ui.t + secs }; }
 
+function tileCenter(x, y) { const r = tileRect(game, x, y); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
+
+function showFound(e) {
+  const msg = foundMessage(e, game.players[e.player].name);
+  if (msg) ui.found = { msg, x: e.x, y: e.y, t0: ui.t, until: ui.t + (motion() ? 2.1 : 1.6) };
+}
+
 function onEvents(events) {
   for (const e of events) {
     const p = e.player !== undefined && game.players[e.player] ? game.players[e.player].name : '';
@@ -134,18 +146,33 @@ function onEvents(events) {
     const cx = pt ? pt.x + pt.w / 2 : 0, cy = pt ? pt.y + pt.h / 2 : 0;
     switch (e.type) {
       case 'turn': audio.sfx('chime'); ui.banner = { player: e.player, until: ui.t + 2 }; break;
-      case 'dig': audio.sfx('dig'); burst(cx, cy, '#c9a06a', 8); break;
-      case 'coin': audio.sfx('coin'); burst(cx, cy, COLORS.coin); floatText(cx, cy - 10, `+${e.amount}`, COLORS.coin); toast(`${p} found a coin!`); break;
-      case 'gem': audio.sfx('gem'); burst(cx, cy, COLORS.gem, 16); floatText(cx, cy - 10, `+${e.amount}`, COLORS.gem); toast(`${p} found a gem!`); break;
-      case 'key': audio.sfx('key'); burst(cx, cy, COLORS.key, 16); toast(`${p} found the KEY!`); break;
-      case 'sand': toast(`${p} found only sand.`); break;
-      case 'powerup': audio.sfx('powerup'); toast(`${p} found a ${e.item === 'bomb' ? 'bomb' : 'metal detector'}!`); break;
-      case 'locked': audio.sfx('locked'); toast(`${p} found a locked chest! Someone needs the key.`); break;
-      case 'steal': audio.sfx('steal'); toast(`${game.players[e.to].name} stole the key from ${game.players[e.from].name}!${e.cost ? ` (-${e.cost} coins)` : ''}`, 4); break;
-      case 'bomb': audio.sfx('bomb'); toast(`${p} bombed a whole row!`); break;
-      case 'detector': audio.sfx('detector', e.level); toast(`Metal detector says: ${e.level.toUpperCase()}!`, 4); break;
-      case 'chest': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 30); break;
-      case 'level': ui.particles = []; ui.toast = null; audio.sfx('level'); audio.playMusic(e.biome); break;
+      case 'dig': break;
+      case 'coin': audio.sfx('coin'); burst(cx, cy, COLORS.coin); floatText(cx, cy - 10, `+${e.amount}`, COLORS.coin); ui.moneyPop[e.player] = ui.t; showFound(e); break;
+      case 'gem': audio.sfx('gem'); burst(cx, cy, COLORS.gem, 16); floatText(cx, cy - 10, `+${e.amount}`, COLORS.gem); ui.moneyPop[e.player] = ui.t; showFound(e); break;
+      case 'key': audio.sfx('key'); burst(cx, cy, COLORS.key, 16); showFound(e); break;
+      case 'sand': audio.sfx('sand'); showFound(e); break;
+      case 'powerup': audio.sfx('powerup'); burst(cx, cy, '#ff9f1c', 12); showFound(e); break;
+      case 'locked': audio.sfx('locked'); showFound(e); break;
+      case 'steal': {
+        audio.sfx('steal');
+        const a = game.players[e.from].pos, b = game.players[e.to].pos;
+        if (a && b && motion()) ui.fx.push({ type: 'fly', from: tileCenter(a.x, a.y), to: tileCenter(b.x, b.y), t0: ui.t, dur: 0.9 });
+        if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 6 };
+        ui.moneyPop[e.to] = ui.t;
+        toast(`${game.players[e.to].name} stole the key from ${game.players[e.from].name}!${e.cost ? ` (-${e.cost} coins)` : ''}`, 4); break;
+      }
+      case 'bomb':
+        audio.sfx('bomb');
+        if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
+        toast(`${p} bombed a whole row!`); break;
+      case 'detector': {
+        audio.sfx('detector', e.level);
+        const c = game.cursor, col = e.level === 'hot' ? '#ff4d3a' : e.level === 'warm' ? '#ff9f1c' : '#4db8ff';
+        if (motion()) ui.fx.push({ type: 'ring', x: c.x, y: c.y, color: col, t0: ui.t, dur: e.level === 'hot' ? 0.9 : 1.2 });
+        toast(`Metal detector says: ${e.level.toUpperCase()}!`, 4); break;
+      }
+      case 'chest': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 30); if (motion()) ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 8 }; ui.moneyPop[e.player] = ui.t; showFound(e); break;
+      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); break;
       case 'skip': toast('No digs left for a player: skipping the turn.'); break;
       case 'blocked': audio.sfx('blocked'); toast({ protected: 'The key is protected for now!', 'too-poor': 'Stealing costs 2 coins.', locked: 'That chest needs the key.', 'already-dug': 'Already dug!', 'no-item': 'No power-up like that.' }[e.reason] ?? 'Not allowed.'); break;
       default: break;
@@ -153,11 +180,50 @@ function onEvents(events) {
   }
 }
 
+// The game state changes at once (so bots and tests are unaffected). What the players SEE is
+// staged: a dig first plays a suspense animation on the old picture, then reveals the result.
 function apply(next) {
   const prev = game;
   game = next;
-  void prev;
-  if (game.events.length) onEvents(game.events);
+  if (!game.events.length) return;
+  const out = screen === 'game' && ui ? digOutcome(game.events) : null;
+  if (out) { startDig(prev, out); return; }
+  if (game.events[0].type === 'level' && ui) { startDescent(prev); return; }
+  onEvents(game.events);
+}
+
+function startDig(prev, out) {
+  const tm = digTiming(out.type, motion());
+  ui.anim = { x: out.x, y: out.y, t0: ui.t, suspense: tm.suspense, jabs: tm.jabs, big: tm.big, view: prev, events: game.events, jabDone: 0 };
+  ui.found = null;
+  audio.sfx('scrape');
+  if (tm.big) audio.sfx('drumroll');
+}
+
+function finishDig() {
+  const a = ui.anim;
+  if (!a) return;
+  ui.anim = null;
+  onEvents(a.events);
+}
+
+function startDescent(prev) {
+  ui.descent = { from: prev, t0: ui.t, dur: descentTiming(motion()), events: game.events, musicDone: false };
+  ui.found = null; ui.toast = null; ui.particles = [];
+  audio.sfx('whoosh');
+}
+
+function finishDescent() {
+  const d = ui.descent;
+  if (!d) return;
+  ui.descent = null;
+  onEvents(d.events);
+}
+
+// Any key press skips the animation that is playing, so nobody has to wait.
+function skipAnimation() {
+  if (ui.anim) finishDig();
+  if (ui.descent) finishDescent();
 }
 
 function finishLevel() {
@@ -177,9 +243,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (k === 'm') { settings.music = !settings.music; audio.setMusicOn(settings.music); if (ui) toast(settings.music ? 'Music on' : 'Music off', 1.5); return; }
   if (k === 'n') { settings.sound = !settings.sound; audio.setSfxOn(settings.sound); if (ui) toast(settings.sound ? 'Sounds on' : 'Sounds off', 1.5); return; }
+  if (k === 'r' && ui) { settings.reduceMotion = !settings.reduceMotion; toast(settings.reduceMotion ? 'Calm mode on' : 'Calm mode off', 1.5); return; }
   if (screen === 'award') { if (k === 'Enter' && !e.repeat) toMenu(); return; }
   if (ui.confirmQuit) { if (k === 'Escape') toMenu(); else ui.confirmQuit = false; return; }
   if (k === 'Escape') { ui.confirmQuit = true; return; }
+  if (ui.anim || ui.descent) { skipAnimation(); if (k === ' ' || k === 'Enter') return; }
   if (game.phase === 'levelEnd') { if ((k === ' ' || k === 'Enter') && !e.repeat) finishLevel(); return; }
   const flip = game.mod === 'flip' ? -1 : 1;
   if (k === 'ArrowLeft') apply(move(game, -1 * flip, 0));
@@ -192,16 +260,75 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- loop ----------
+function stepAnimations(dt) {
+  const a = ui.anim;
+  if (a) {
+    const p = (ui.t - a.t0) / a.suspense;
+    // A thump and a puff of sand each time the shovel hits the ground.
+    while (a.jabDone < a.jabs && p >= (a.jabDone + 0.5) / a.jabs) {
+      a.jabDone += 1;
+      const c = tileCenter(a.x, a.y);
+      audio.sfx('dig');
+      burst(c.x, c.y + 10, '#d9c08a', 7);
+      if (motion()) ui.shake = { until: ui.t + 0.15, dur: 0.15, amp: a.big ? 3 : 2 };
+    }
+    if (p >= 1) finishDig();
+  }
+  const d = ui.descent;
+  if (d) {
+    const p = (ui.t - d.t0) / d.dur;
+    if (!d.musicDone && p > 0.45) { d.musicDone = true; audio.playMusic(game.ladder[game.levelIndex]); }
+    if (p >= 1) finishDescent();
+  }
+  // Score numbers tick up one by one (only once the result has been revealed).
+  if (!ui.anim && !ui.descent && game) {
+    game.players.forEach((pl, i) => {
+      const before = ui.money[i] ?? pl.money;
+      const after = motion() ? stepCounter(before, pl.money, dt) : pl.money;
+      ui.money[i] = after;
+      if (after !== before && ui.t - ui.lastTick > 0.06) { ui.lastTick = ui.t; audio.sfx('tick'); }
+    });
+  }
+}
+
+// ---------- mouse: the MENU button ----------
+function canvasPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+}
+function buttonsNow() {
+  if (screen === 'award') return [BTN.awardMenu];
+  if (!ui) return [];
+  return ui.confirmQuit ? [BTN.quitYes, BTN.quitNo] : [BTN.menu];
+}
+canvas.addEventListener('mousemove', (e) => {
+  if (!ui) return;
+  const pt = canvasPoint(e);
+  ui.hover = buttonsNow().find((b) => hitBtn(b, pt.x, pt.y)) ?? null;
+  canvas.classList.toggle('pointer', ui.hover !== null);
+});
+canvas.addEventListener('click', (e) => {
+  if (!ui) return;
+  const pt = canvasPoint(e);
+  const b = buttonsNow().find((x) => hitBtn(x, pt.x, pt.y));
+  if (!b) return;
+  if (b === BTN.awardMenu || b === BTN.quitYes) toMenu();
+  else if (b === BTN.quitNo) ui.confirmQuit = false;
+  else if (b === BTN.menu) ui.confirmQuit = true;
+});
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (screen !== 'menu' && ui) {
     ui.t += dt;
+    stepAnimations(dt);
     for (const p of ui.particles) { p.x += p.vx * dt; p.y += p.vy * dt; if (!p.label) p.vy += 300 * dt; p.life -= dt; }
     ui.particles = ui.particles.filter((p) => p.life > 0);
     ctx.clearRect(0, 0, W, H);
-    if (screen === 'game') drawGame(ctx, game, ui); else drawAward(ctx, game, awards, ui);
+    if (screen === 'game' && ui.descent) drawDescent(ctx, ui.descent.from, game, ui, Math.min(1, (ui.t - ui.descent.t0) / ui.descent.dur), !motion());
+    else if (screen === 'game') drawGame(ctx, ui.anim ? ui.anim.view : game, ui);
+    else drawAward(ctx, game, awards, ui);
   }
   requestAnimationFrame(frame);
 }

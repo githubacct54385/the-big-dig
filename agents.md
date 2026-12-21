@@ -14,10 +14,11 @@ The Big Dig is a browser game for a 6-year-old and a parent on one keyboard. Pla
 2. **Drawing code (`src/render.js`, `src/avatars.js`) only reads state.** It never changes it.
 3. `src/main.js` is the only glue: menu, keyboard, animation loop, sounds. It may use `Math.random` only to pick a fresh seed.
 4. Randomness comes from `src/rng.js` and a per-game `seed`, so the same seed rebuilds the same map. Each level is generated from `(seed, levelIndex)`.
-5. All sound is synthesized in `src/audio.js` with Web Audio. No audio files, no streaming.
-6. **Security**: the page sets a strict Content Security Policy in a `<meta>` tag (GitHub Pages cannot set headers). No inline scripts, no inline event handlers, no `style=` attributes in HTML, no `eval`, no CDNs, no external fonts or images. Do not loosen the CSP.
-7. **The repo is public. Never commit secrets**, tokens, personal data, or children's real names. Default player names are "Player 1..4".
-8. Kid-friendly: every level, sprite and sound must be friendly. Keep large icons with text labels, good contrast, and shapes as well as color.
+5. Animations are staged in `main.js`: game state changes at once, but drawing uses the old state (`ui.anim.view`) until the dig reveal; any key skips the animation. Timing, messages and counters live in pure `src/fx.js` (tested in `test/fx.test.js`). Calm mode (menu checkbox or `R`) shortens everything and drops shaking.
+6. All sound is synthesized in `src/audio.js` with Web Audio. No audio files, no streaming.
+7. **Security**: the page sets a strict Content Security Policy in a `<meta>` tag (GitHub Pages cannot set headers). No inline scripts, no inline event handlers, no `style=` attributes in HTML, no `eval`, no CDNs, no external fonts or images. Do not loosen the CSP.
+8. **The repo is public. Never commit secrets**, tokens, personal data, or children's real names. Default player names are "Player 1..4".
+9. Kid-friendly: every level, sprite and sound must be friendly. Keep large icons with text labels, good contrast, and shapes as well as color.
 
 ## Changing rules or balance
 - Constants are in `RULES` in `src/logic.js` (grid size, tile weights, chest values, steal protection turns).
