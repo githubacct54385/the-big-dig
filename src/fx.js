@@ -23,6 +23,13 @@ export function digTiming(kind, motion = 1) {
   return { suspense, jabs: motion ? (JABS[kind] ?? 2) : 1, reveal: motion ? 1.9 : 1.4, big: kind === 'key' || kind === 'chest' || kind === 'locked' };
 }
 
+const POWERUP_MESSAGES = {
+  bomb: { icon: 'bomb', tone: 'orange', title: 'You found a bomb!', sub: 'Press B to blow up the row you stand in' },
+  detector: { icon: 'detector', tone: 'orange', title: 'You found a metal detector!', sub: 'Press D to hear how close treasure is' },
+  boots: { icon: 'boots', tone: 'orange', title: 'You found speed boots!', sub: 'Press S for 2 extra steps this turn' },
+  grapple: { icon: 'grapple', tone: 'orange', title: 'You found a grappling hook!', sub: 'Press G to zip across or grab the key' },
+};
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // What the pop-up says. `name` is the player's name. Short words for a 6-year-old reader.
@@ -32,9 +39,7 @@ export function foundMessage(e, name) {
     case 'gem': return { icon: 'gem', tone: 'cyan', title: 'You found a gem!', sub: `Wow! ${name} gets +${e.amount} coins` };
     case 'key': return { icon: 'key', tone: 'gold', title: 'You found the KEY!', sub: `${name} can open the locked chest` };
     case 'sand': return { icon: 'sand', tone: 'plain', title: 'Just sand!', sub: 'Better luck next time' };
-    case 'powerup': return e.item === 'bomb'
-      ? { icon: 'bomb', tone: 'orange', title: 'You found a bomb!', sub: 'Press B to blow up a whole row' }
-      : { icon: 'detector', tone: 'orange', title: 'You found a metal detector!', sub: 'Press D to hear how close treasure is' };
+    case 'powerup': return POWERUP_MESSAGES[e.item] ?? null;
     case 'locked': return { icon: 'lockedChest', tone: 'purple', title: 'A locked chest!', sub: 'Somebody needs the key' };
     case 'chest': return { icon: 'chest', tone: 'gold', title: `TREASURE! ${plural(e.value, 'coin')}!`, sub: `${name} opened the chest` };
     default: return null;

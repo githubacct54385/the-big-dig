@@ -182,6 +182,9 @@ export function createAudio(makeCtx = () => new (globalThis.AudioContext || glob
         case 'drumroll': for (let k = 0; k < 14; k++) hit(t + k * 0.13, 0.06, { vol: 0.08 + k * 0.012, freq: 220, type: 'lowpass', dest: d }); break;
         case 'whoosh': hit(t, 1.6, { vol: 0.4, freq: 600, type: 'bandpass', dest: d }); tone(700, t, 1.4, { vol: 0.12, dest: d, slideTo: 90 }); break;
         case 'thud': tone(90, t, 0.35, { vol: 0.5, dest: d, slideTo: 40 }); hit(t, 0.3, { vol: 0.3, freq: 300, type: 'lowpass', dest: d }); break;
+        case 'step': hit(t, 0.07, { vol: 0.22, freq: 350, type: 'lowpass', dest: d }); break;
+        case 'boots': tone(300, t, 0.35, { type: 'triangle', vol: 0.22, dest: d, slideTo: 900 }); tone(450, t + 0.1, 0.3, { type: 'triangle', vol: 0.16, dest: d, slideTo: 1200 }); break;
+        case 'hook': hit(t, 0.12, { vol: 0.25, freq: 2500, type: 'bandpass', dest: d }); tone(500, t, 0.35, { type: 'sawtooth', vol: 0.12, dest: d, slideTo: 1400 }); tone(hz(88), t + 0.3, 0.2, { type: 'square', vol: 0.12, dest: d }); break;
         case 'tick': tone(hz(96), t, 0.04, { type: 'square', vol: 0.06, dest: d }); break;
         case 'win': [72, 72, 72, 76, 79, 84].forEach((n, k) => tone(hz(n), t + k * 0.14, 0.4, { type: 'square', vol: 0.14, dest: d })); break;
         default: break;

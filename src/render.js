@@ -1,12 +1,13 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
-import { standings, placeOf, visibleKind, RULES } from './logic.js';
+import { standings, placeOf, visibleKind, focus, pathTo, RULES } from './logic.js';
+import { actionState, turnPrompt, itemPrompt, itemUsable, guides, ITEM_ORDER, ITEM_INFO } from './ui.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
 
 export const W = 1280;
 export const H = 720;
-const TILE = 104;
+const TILE_MAX = 104;
 const BOARD = { x: 450, y: 122 };
 const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const PLAYER_COLORS = ['#ff5a5a', '#3da5ff', '#ffd23f', '#5be37d'];
@@ -18,12 +19,19 @@ export const BTN = {
   quitYes: { x: 340, y: 430, w: 280, h: 70, label: 'Back to menu' },
   quitNo: { x: 660, y: 430, w: 280, h: 70, label: 'Keep playing' },
   awardMenu: { x: 490, y: 650, w: 300, h: 56, label: 'Back to menu' },
+  dig: { x: 756, y: 653, w: 172, h: 52, label: 'DIG HERE!', sub: 'Space' },
+  steal: { x: 936, y: 653, w: 172, h: 52, label: 'STEAL KEY!', sub: 'T' },
+  skip: { x: 1116, y: 653, w: 136, h: 52, label: 'SKIP', sub: 'P' },
 };
+// The four power-up slots on a player card (clickable on the active player's card).
+export const itemRect = (i, j) => ({ x: 12 + 14 + j * 72, y: 12 + i * 154 + 96, w: 68, h: 46 });
 export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
-function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null } = {}) {
-  const hot = ui.hover === b;
+function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null, disabled = false, pulse = false } = {}) {
+  const hot = ui.hover === b && !disabled;
   ctx.save();
+  if (disabled) { fill = '#4a4e63'; ink = '#aab'; ctx.globalAlpha = 0.85; }
+  if (pulse && !disabled) { ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 10 + 10 * Math.sin(ui.t * 6); }
   rr(ctx, b.x, b.y + 4, b.w, b.h, 16); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
   rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fillStyle = hot ? '#fff' : fill; ctx.fill();
   ctx.lineWidth = 4; ctx.strokeStyle = hot ? '#ffd23f' : '#111'; ctx.stroke();
@@ -34,10 +42,25 @@ function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub
 
 export const ordinal = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 
+// Squares shrink on bigger boards so the whole board still fits.
+export const tileSize = (s) => Math.min(TILE_MAX, Math.floor(920 / s.cols), Math.floor(516 / s.rows));
+const boardTop = (s) => BOARD.y + (516 - s.rows * tileSize(s)) / 2;
+
 export function tileRect(s, x, y) {
-  const ox = 340 + (W - 340 - 20 - s.cols * TILE) / 2;
+  const T = tileSize(s);
+  const ox = 340 + (W - 340 - 20 - s.cols * T) / 2;
   const col = s.mod === 'flip' ? s.cols - 1 - x : x;
-  return { x: ox + col * TILE, y: BOARD.y + y * TILE, w: TILE, h: TILE };
+  return { x: ox + col * T, y: boardTop(s) + y * T, w: T, h: T };
+}
+
+// Which square is under this canvas point? (null if none)
+export function tileAt(s, px, py) {
+  const T = tileSize(s);
+  for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
+    const r = tileRect(s, x, y);
+    if (px >= r.x && px < r.x + T && py >= r.y && py < r.y + T) return { x, y };
+  }
+  return null;
 }
 
 function rr(ctx, x, y, w, h, r) {
@@ -116,6 +139,24 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.05, r * 0.15, 0, Math.PI * 2); ctx.fillStyle = '#777'; ctx.fill();
       ctx.beginPath(); ctx.moveTo(r * 0.25, -r * 0.35); ctx.quadraticCurveTo(r * 0.5, -r * 0.7, r * 0.7, -r * 0.55); ctx.strokeStyle = '#c8a05a'; ctx.lineWidth = size * 0.08; ctx.stroke();
       ctx.beginPath(); ctx.arc(r * 0.72, -r * 0.55, r * 0.14, 0, Math.PI * 2); ctx.fillStyle = '#ff6a1a'; ctx.fill();
+      break;
+    case 'boots':
+      ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.8); ctx.lineTo(r * 0.15, -r * 0.8); ctx.lineTo(r * 0.15, r * 0.1); ctx.lineTo(r * 0.8, r * 0.3);
+      ctx.quadraticCurveTo(r * 0.95, r * 0.75, r * 0.5, r * 0.75); ctx.lineTo(-r * 0.5, r * 0.75); ctx.lineTo(-r * 0.5, -r * 0.1); ctx.closePath();
+      ctx.fillStyle = '#3da5ff'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1a1a1a'; ctx.fillRect(-r * 0.5, r * 0.55, r * 1.3, r * 0.22);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 0.07;
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(-r * 0.95, -r * 0.2 + k * r * 0.3); ctx.lineTo(-r * 0.62, -r * 0.2 + k * r * 0.3); ctx.stroke(); }
+      break;
+    case 'grapple':
+      ctx.strokeStyle = '#c8a05a'; ctx.lineWidth = size * 0.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-r * 0.85, -r * 0.85); ctx.quadraticCurveTo(-r * 0.2, -r * 0.7, r * 0.05, -r * 0.3); ctx.stroke();
+      ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = size * 0.2;
+      ctx.beginPath(); ctx.arc(r * 0.1, r * 0.2, r * 0.5, -Math.PI * 0.55, Math.PI * 0.95); ctx.stroke();
+      ctx.strokeStyle = '#c0c8d0'; ctx.lineWidth = size * 0.11;
+      ctx.beginPath(); ctx.arc(r * 0.1, r * 0.2, r * 0.5, -Math.PI * 0.55, Math.PI * 0.95); ctx.stroke();
+      ctx.fillStyle = '#c0c8d0'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = Math.max(2, size * 0.05);
+      ctx.beginPath(); ctx.moveTo(-r * 0.46, r * 0.35); ctx.lineTo(-r * 0.62, r * 0.05); ctx.lineTo(-r * 0.28, r * 0.15); ctx.closePath(); ctx.fill(); ctx.stroke();
       break;
     case 'shovel':
       ctx.rotate(opts.angle ?? 0.5);
@@ -255,7 +296,7 @@ function drawTile(ctx, s, x, y, ui) {
     ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
     ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
-    if (t.kind === 'coin' || t.kind === 'gem' || t.kind === 'detector' || t.kind === 'bomb' || t.kind === 'key' || (t.kind === 'chest')) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
+    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
   } else {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
@@ -292,56 +333,175 @@ function drawTile(ctx, s, x, y, ui) {
   ctx.restore();
 }
 
+const centerOf = (s, x, y) => { const r = tileRect(s, x, y); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
+
+// Where a player's marker is drawn (pixels). While they walk, it slides along the path.
+function markerPoint(s, i, ui) {
+  const p = s.players[i].pos;
+  const w = ui.walk;
+  if (w && w.player === i) {
+    const q = (ui.t - w.t0) / w.dur;
+    if (q < 1) {
+      const pts = w.points.map((pt) => centerOf(s, pt.x, pt.y));
+      const n = pts.length - 1, f = clamp01(q) * n, k = Math.min(n - 1, Math.floor(f)), u = f - k;
+      return { x: pts[k].x + (pts[k + 1].x - pts[k].x) * u, y: pts[k].y + (pts[k + 1].y - pts[k].y) * u - Math.abs(Math.sin(f * Math.PI)) * 10 };
+    }
+  }
+  return centerOf(s, p.x, p.y);
+}
+
+function arrowAt(ctx, cx, cy, dx, dy, size, fill) {
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(Math.atan2(dy, dx));
+  ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.7, -size * 0.85); ctx.lineTo(-size * 0.25, 0); ctx.lineTo(-size * 0.7, size * 0.85); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#111'; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
+// Teaching overlays, like a chess board that shows where a piece may go: lit squares you can
+// reach (with their step cost), dimmed squares you cannot, the key holder's steal zone, and a
+// footstep path when the mouse is over a lit square.
+function drawGuides(ctx, s, ui) {
+  const T = tileSize(s);
+  const me = s.active;
+  const col = PLAYER_COLORS[me];
+  const here = s.players[me].pos;
+  const g = guides(s);
+  const aim = ui.aim === 'grapple' && s.players[me].inv.grapple > 0;
+
+  // The key holder's steal zone (everyone sees it, so the holder knows when to run).
+  if (s.holder !== null) {
+    const h = s.players[s.holder].pos;
+    const safe = s.protect > 0;
+    for (let y = Math.max(0, h.y - RULES.stealRange); y <= Math.min(s.rows - 1, h.y + RULES.stealRange); y++) {
+      for (let x = Math.max(0, h.x - RULES.stealRange); x <= Math.min(s.cols - 1, h.x + RULES.stealRange); x++) {
+        const r = tileRect(s, x, y);
+        rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14);
+        ctx.fillStyle = safe ? 'rgba(80,160,255,0.2)' : 'rgba(255,50,50,0.22)'; ctx.fill();
+        ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 3; ctx.strokeStyle = safe ? '#7fc0ff' : '#ff6a5a'; ctx.stroke(); ctx.restore();
+      }
+    }
+  }
+
+  if (aim) {
+    const pull = new Set(g.hook.pulls.map((q) => q.y * s.cols + q.x));
+    const grab = new Set(g.hook.grab.map((q) => q.y * s.cols + q.x));
+    for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
+      const i = y * s.cols + x, r = tileRect(s, x, y);
+      rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14);
+      if (grab.has(i)) {
+        ctx.fillStyle = 'rgba(255,60,60,0.45)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
+        text(ctx, 'GRAB KEY!', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+      } else if (pull.has(i)) {
+        ctx.fillStyle = 'rgba(255,159,28,0.35)'; ctx.fill();
+        ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 4; ctx.strokeStyle = '#ff9f1c'; ctx.stroke(); ctx.restore();
+      } else if (!(x === here.x && y === here.y)) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill(); }
+    }
+    const hv = ui.hoverTile;
+    if (hv && (pull.has(hv.y * s.cols + hv.x) || grab.has(hv.y * s.cols + hv.x))) {
+      const a = centerOf(s, here.x, here.y), b = centerOf(s, hv.x, hv.y);
+      ctx.save(); ctx.strokeStyle = '#c8a05a'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+      drawIcon(ctx, 'grapple', b.x, b.y, T * 0.6);
+    }
+    return;
+  }
+
+  const reach = new Map(g.reach.map((q) => [q.y * s.cols + q.x, q.cost]));
+  const stealSet = new Set(g.steals.map((q) => q.y * s.cols + q.x));
+  for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
+    const i = y * s.cols + x, r = tileRect(s, x, y);
+    const cost = reach.get(i);
+    rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14);
+    if (cost === undefined) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); continue; }
+    if (cost === 0) continue;
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+    ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
+    // Step cost badge (shape and number, not just color).
+    ctx.beginPath(); ctx.arc(r.x + 17, r.y + 17, 12, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
+    text(ctx, String(cost), r.x + 17, r.y + 18, { size: 15, weight: 900, color: '#111', align: 'center' });
+    if (stealSet.has(i)) {
+      rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.lineWidth = 5; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
+      text(ctx, 'STEAL!', r.x + r.w / 2, r.y + r.h - 14, { size: 14, weight: 900, color: '#fff', align: 'center', stroke: '#b00' });
+    }
+  }
+  if (stealSet.has(here.y * s.cols + here.x) || g.steals.some((q) => q.x === here.x && q.y === here.y)) {
+    const r = tileRect(s, here.x, here.y);
+    text(ctx, 'STEAL!', r.x + r.w / 2, r.y + r.h - 14, { size: 14, weight: 900, color: '#fff', align: 'center', stroke: '#b00' });
+  }
+
+  // Path preview: arrows from you to the square under the mouse.
+  const hv = ui.hoverTile;
+  if (hv && reach.get(hv.y * s.cols + hv.x) > 0) {
+    const path = pathTo(here, hv);
+    let prev = here;
+    path.forEach((q, k) => {
+      const c = centerOf(s, q.x, q.y);
+      const last = k === path.length - 1;
+      arrowAt(ctx, c.x, c.y, q.x - prev.x, q.y - prev.y, last ? T * 0.2 : T * 0.15, last ? '#ffe14a' : '#fff');
+      prev = q;
+    });
+    const r = tileRect(s, hv.x, hv.y), n = reach.get(hv.y * s.cols + hv.x);
+    text(ctx, `${n} step${n === 1 ? '' : 's'}`, r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 800, color: '#fff', align: 'center', stroke: '#000' });
+  }
+}
+
 function drawBoard(ctx, s, ui) {
+  const T = tileSize(s);
+  const top = boardTop(s);
   const first = tileRect(s, 0, 0), last = tileRect(s, s.cols - 1, s.rows - 1);
-  const x0 = Math.min(first.x, last.x), x1 = Math.max(first.x, last.x) + TILE;
-  rr(ctx, x0 - 10, BOARD.y - 10, x1 - x0 + 20, s.rows * TILE + 20, 22);
+  const x0 = Math.min(first.x, last.x), x1 = Math.max(first.x, last.x) + T;
+  rr(ctx, x0 - 10, top - 10, x1 - x0 + 20, s.rows * T + 20, 22);
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
   ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.stroke();
-  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x0 - 14, BOARD.y - 14, x1 - x0 + 28, s.rows * TILE + 28, 26); ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x0 - 14, top - 14, x1 - x0 + 28, s.rows * T + 28, 26); ctx.stroke();
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) drawTile(ctx, s, x, y, ui);
 
-  // Player markers on the square where they last dug.
+  if (s.phase === 'playing' && !ui.anim) drawGuides(ctx, s, ui);
+
+  // Player markers: avatar plus a shape (so color is never the only clue).
   s.players.forEach((p, i) => {
-    if (!p.pos) return;
-    const r = tileRect(s, p.pos.x, p.pos.y);
-    const ox = (i % 2) * 34 - 17, oy = Math.floor(i / 2) * 30 - 6;
-    const cx = r.x + r.w / 2 + ox, cy = r.y + r.h / 2 + oy;
-    drawAvatar(ctx, p.avatar, cx, cy, 15);
-    drawMarker(ctx, PLAYER_SHAPES[i], cx + 14, cy + 14, 6, PLAYER_COLORS[i]);
+    const m = markerPoint(s, i, ui);
+    const rad = T * 0.17;
+    drawAvatar(ctx, p.avatar, m.x - 2, m.y - 6, rad);
+    drawMarker(ctx, PLAYER_SHAPES[i], m.x + rad * 0.95, m.y + rad * 0.9, rad * 0.42, PLAYER_COLORS[i]);
     if (s.holder === i) {
+      const r = tileRect(s, p.pos.x, p.pos.y);
       drawIcon(ctx, 'key', r.x + 20, r.y + 20, 28);
       if (s.protect > 0) drawIcon(ctx, 'shield', r.x + r.w - 20, r.y + 20, 26);
     }
   });
 
-  // Dim level: only a circle around the shovel is lit.
+  // Dim level: only a circle around the active player is lit.
+  const f = focus(s);
   if (s.mod === 'dim') {
-    const c = tileRect(s, s.cursor.x, s.cursor.y);
-    const cx = c.x + TILE / 2, cy = c.y + TILE / 2;
+    const c = tileRect(s, f.x, f.y);
+    const cx = c.x + T / 2, cy = c.y + T / 2;
     ctx.save();
-    rr(ctx, x0 - 10, BOARD.y - 10, x1 - x0 + 20, s.rows * TILE + 20, 22); ctx.clip();
-    const g = ctx.createRadialGradient(cx, cy, TILE * 0.6, cx, cy, TILE * 2.2);
+    rr(ctx, x0 - 10, top - 10, x1 - x0 + 20, s.rows * T + 20, 22); ctx.clip();
+    const g = ctx.createRadialGradient(cx, cy, T * 0.6, cx, cy, T * 2.6);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.88)');
-    ctx.fillStyle = g; ctx.fillRect(x0 - 10, BOARD.y - 10, x1 - x0 + 20, s.rows * TILE + 20);
+    ctx.fillStyle = g; ctx.fillRect(x0 - 10, top - 10, x1 - x0 + 20, s.rows * T + 20);
     ctx.restore();
   }
   if (s.mod === 'glow') {
-    const c = tileRect(s, s.cursor.x, s.cursor.y);
-    const g = ctx.createRadialGradient(c.x + TILE / 2, c.y + TILE / 2, 10, c.x + TILE / 2, c.y + TILE / 2, TILE * 1.6);
+    const c = tileRect(s, f.x, f.y);
+    const g = ctx.createRadialGradient(c.x + T / 2, c.y + T / 2, 10, c.x + T / 2, c.y + T / 2, T * 1.6);
     g.addColorStop(0, 'rgba(255,242,90,0.35)'); g.addColorStop(1, 'rgba(255,242,90,0)');
-    ctx.fillStyle = g; ctx.fillRect(x0, BOARD.y, x1 - x0, s.rows * TILE);
+    ctx.fillStyle = g; ctx.fillRect(x0, top, x1 - x0, s.rows * T);
   }
 
-  // Shovel cursor (thick border plus a shovel icon, so it is clear without color).
+  // Whose turn: a bright border on the active player's square, with a bobbing shovel.
   if (s.phase === 'playing') {
-    const c = tileRect(s, s.cursor.x, s.cursor.y);
+    const m = markerPoint(s, s.active, ui);
+    const c = { x: m.x - T / 2, y: m.y - T / 2 };
     const bob = Math.sin(ui.t * 6) * 3;
+    const standing = tileRect(s, s.players[s.active].pos.x, s.players[s.active].pos.y);
     ctx.save();
-    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; rr(ctx, c.x + 2, c.y + 2, c.w - 4, c.h - 4, 16); ctx.stroke();
-    ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; rr(ctx, c.x + 2, c.y + 2, c.w - 4, c.h - 4, 16); ctx.stroke();
-    drawIcon(ctx, 'shovel', c.x + c.w - 22, c.y + 26 + bob, 44, { angle: 0.6 });
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; rr(ctx, standing.x + 2, standing.y + 2, standing.w - 4, standing.h - 4, 16); ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; rr(ctx, standing.x + 2, standing.y + 2, standing.w - 4, standing.h - 4, 16); ctx.stroke();
+    drawIcon(ctx, 'shovel', standing.x + standing.w - 22, standing.y + 26 + bob, T * 0.42, { angle: 0.6 });
     ctx.restore();
+    void c;
     if (s.hint) {
       const hc = tileRect(s, s.hint.x, s.hint.y);
       const col = s.hint.level === 'hot' ? '#ff4d3a' : s.hint.level === 'warm' ? '#ff9f1c' : '#4db8ff';
@@ -380,26 +540,32 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
   ctx.font = `700 30px ${FONT}`;
   const numW = ctx.measureText(String(shown)).width;
   text(ctx, 'coins', x + 142 + numW, y + 66, { size: 16, weight: 600, color: '#ddd' });
-  if (active) text(ctx, 'YOUR TURN', x + 100, y + 84, { size: 15, color: '#ffe14a' });
-  // Power-up inventory: icon + count + label.
-  const slots = [['detector', 'Detector', 'D'], ['bomb', 'Bomb', 'B']];
-  slots.forEach(([kind, label, key], j) => {
-    const sx = x + 14 + j * 150, sy = y + 100;
-    rr(ctx, sx, sy, 140, 40, 10);
-    ctx.fillStyle = p.inv[kind] > 0 ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)'; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.stroke();
-    ctx.globalAlpha = p.inv[kind] > 0 ? 1 : 0.4;
-    drawIcon(ctx, kind, sx + 22, sy + 21, 34);
-    text(ctx, `x${p.inv[kind]}`, sx + 46, sy + 21, { size: 22, color: '#fff' });
-    text(ctx, `${label}`, sx + 132, sy + 14, { size: 13, weight: 600, color: '#fff', align: 'right' });
-    text(ctx, `key ${key}`, sx + 132, sy + 30, { size: 12, weight: 500, color: '#cde', align: 'right' });
+  if (active) text(ctx, 'YOUR TURN', x + 100, y + 82, { size: 15, color: '#ffe14a' });
+  // Power-up slots: icon, count, name and the key to press. They glow when you can use them.
+  ITEM_ORDER.forEach((kind, j) => {
+    const sr = itemRect(i, j);
+    const own = p.inv[kind] > 0;
+    const usable = active && itemUsable(s, kind);
+    ctx.save();
+    if (usable) { ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 8 + 8 * Math.sin(ui.t * 6); }
+    rr(ctx, sr.x, sr.y, sr.w, sr.h, 10);
+    ctx.fillStyle = usable ? (ui.hover && ui.hover.item === kind && ui.hover.player === i ? 'rgba(255,225,74,0.5)' : 'rgba(255,225,74,0.28)') : own ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)'; ctx.fill();
+    ctx.lineWidth = usable ? 3 : 2; ctx.strokeStyle = usable ? '#ffe14a' : 'rgba(255,255,255,0.35)'; ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = own ? 1 : 0.35;
+    drawIcon(ctx, kind, sr.x + 18, sr.y + 17, 26);
+    text(ctx, `x${p.inv[kind]}`, sr.x + 36, sr.y + 17, { size: 17, color: '#fff' });
+    text(ctx, ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
+    // Key chip: the letter to press.
+    rr(ctx, sr.x + sr.w - 21, sr.y + sr.h - 19, 16, 15, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
+    text(ctx, ITEM_INFO[kind].key.toUpperCase(), sr.x + sr.w - 13, sr.y + sr.h - 11, { size: 11, weight: 900, color: '#111', align: 'center' });
     ctx.globalAlpha = 1;
   });
   if (s.holder === i && s.phase === 'playing') {
-    rr(ctx, x + w - 136, y + 68, 124, 26, 8); ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fill();
-    drawIcon(ctx, 'key', x + w - 120, y + 81, 22);
-    text(ctx, 'HAS KEY', x + w - 104, y + 81, { size: 14, color: '#ffd23f' });
-    if (s.protect > 0) drawIcon(ctx, 'shield', x + w - 26, y + 81, 22);
+    rr(ctx, x + w - 122, y + 71, 110, 24, 8); ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fill();
+    drawIcon(ctx, 'key', x + w - 108, y + 83, 20);
+    text(ctx, 'HAS KEY', x + w - 94, y + 83, { size: 13, color: '#ffd23f' });
+    if (s.protect > 0) drawIcon(ctx, 'shield', x + w - 24, y + 83, 20);
   }
 }
 
@@ -466,9 +632,10 @@ function drawFound(ctx, s, ui) {
   const slide = easeOutBack(age / 0.35), fade = clamp01(left / 0.3);
   const [main, dark] = TONES[f.msg.tone] ?? TONES.gold;
   // Keep the ribbon off the hole that was just dug: use the row far from it.
-  const cy = BOARD.y + (f.y < s.rows / 2 ? s.rows - 1.5 : 1.5) * TILE, w = 640, h = 112;
+  const T = tileSize(s);
+  const cy = boardTop(s) + (f.y < s.rows / 2 ? s.rows - 1.5 : 1.5) * T, w = 640, h = 112;
   const first = tileRect(s, 0, 0), last = tileRect(s, s.cols - 1, 0);
-  const cx = (Math.min(first.x, last.x) + Math.max(first.x, last.x) + TILE) / 2;
+  const cx = (Math.min(first.x, last.x) + Math.max(first.x, last.x) + T) / 2;
   ctx.save();
   ctx.globalAlpha = fade;
   // Big icon pops out of the hole.
@@ -506,12 +673,19 @@ function drawFx(ctx, s, ui) {
       for (let k = 0; k < 3; k++) { const q = clamp01(p * 1.4 - k * 0.2); if (q <= 0 || q >= 1) continue; ctx.globalAlpha = 1 - q; ctx.lineWidth = 6; ctx.strokeStyle = f.color; ctx.beginPath(); ctx.arc(cx, cy, 20 + q * 130, 0, Math.PI * 2); ctx.stroke(); }
     } else if (f.type === 'row') {
       const a = tileRect(s, 0, f.y), b = tileRect(s, s.cols - 1, f.y);
-      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x) + TILE;
-      const g = ctx.createLinearGradient(0, a.y, 0, a.y + TILE);
+      const T = tileSize(s);
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x) + T;
+      const g = ctx.createLinearGradient(0, a.y, 0, a.y + T);
       g.addColorStop(0, 'rgba(255,230,120,0)'); g.addColorStop(0.5, `rgba(255,200,80,${0.9 * (1 - p)})`); g.addColorStop(1, 'rgba(255,230,120,0)');
-      ctx.fillStyle = g; ctx.fillRect(x0, a.y - 20, x1 - x0, TILE + 40);
+      ctx.fillStyle = g; ctx.fillRect(x0, a.y - 20, x1 - x0, T + 40);
       const bx = x0 + (x1 - x0) * easeInOut(p * 1.2);
-      ctx.globalAlpha = 1 - p; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, a.y + TILE / 2, 40 * (1 - p) + 10, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1 - p; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, a.y + T / 2, 40 * (1 - p) + 10, 0, Math.PI * 2); ctx.fill();
+    } else if (f.type === 'hook') {
+      const q = easeInOut(clamp01(p * 1.6)), x = f.from.x + (f.to.x - f.from.x) * q, y = f.from.y + (f.to.y - f.from.y) * q;
+      ctx.globalAlpha = 1 - clamp01((p - 0.6) / 0.4);
+      ctx.strokeStyle = '#c8a05a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(f.from.x, f.from.y); ctx.lineTo(x, y); ctx.stroke();
+      drawIcon(ctx, 'grapple', x, y, 54);
     } else if (f.type === 'fly') {
       const q = easeInOut(p), x = f.from.x + (f.to.x - f.from.x) * q, y = f.from.y + (f.to.y - f.from.y) * q - Math.sin(q * Math.PI) * 90;
       ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 20;
@@ -522,9 +696,39 @@ function drawFx(ctx, s, ui) {
 }
 
 function drawHelp(ctx, s, ui) {
-  const lines = ['Arrows: move  Space: dig', 'D: detector  B: bomb', 'M: music  N: sounds'];
+  const lines = ['Click or arrows: move', 'Space: dig', 'M: music  N: sounds'];
   drawButton(ctx, BTN.menu, ui, { fill: '#e8e8f8', size: 22 });
   lines.forEach((l, i) => text(ctx, l, 174, 664 + i * 19, { size: 13, weight: 600, color: '#fff', stroke: 'rgba(0,0,0,0.6)' }));
+}
+
+// The bottom bar: what to do now, plus the big buttons for finishing the turn.
+function drawActionBar(ctx, s, ui) {
+  const x = 340, y = 648, w = W - x - 20, h = 62;
+  rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(15,15,25,0.9)'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; ctx.stroke();
+  const aim = ui.aim === 'grapple';
+  const pr = aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
+  text(ctx, fit(ctx, pr.title, 380, 22, 800), x + 16, y + 21, { size: 22, weight: 800, color: '#ffe14a' });
+  text(ctx, fit(ctx, pr.sub, 390, 15, 600), x + 16, y + 44, { size: 15, weight: 600, color: '#dde' });
+  const a = actionState(s);
+  drawButton(ctx, BTN.dig, ui, { size: 22, sub: BTN.dig.sub, disabled: !a.dig.enabled, pulse: a.dig.enabled && !a.steal.enabled, fill: '#5be37d' });
+  drawButton(ctx, BTN.steal, ui, { size: 22, sub: a.steal.enabled ? BTN.steal.sub : a.steal.why, disabled: !a.steal.enabled, pulse: a.steal.enabled, fill: '#ff8a7a' });
+  drawButton(ctx, BTN.skip, ui, { size: 20, sub: 'P: end turn', fill: '#e8e8f8' });
+}
+
+// "Press B to use your Bomb!" chip, shown over the board while it is your turn.
+function drawItemPrompt(ctx, s, ui) {
+  if (s.phase !== 'playing' || ui.anim || ui.aim) return;
+  if (ui.banner && ui.t < ui.banner.until) return;
+  const ip = itemPrompt(s, ui.t / 2.4);
+  if (!ip) return;
+  const x = 346, y = 64, w = 430, h = 44;
+  ctx.save();
+  ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 8 + 8 * Math.sin(ui.t * 6);
+  rr(ctx, x, y, w, h, 22); ctx.fillStyle = 'rgba(30,26,8,0.94)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ffe14a'; ctx.stroke();
+  ctx.restore();
+  drawIcon(ctx, ip.item, x + 28, y + h / 2, 32);
+  text(ctx, fit(ctx, ip.text, w - 64, 19, 800), x + 52, y + h / 2 + 1, { size: 19, weight: 800, color: '#ffe14a' });
 }
 
 function drawParticles(ctx, ui) {
@@ -562,8 +766,9 @@ export function drawGame(ctx, s, ui, opts = {}) {
   s.players.forEach((_, i) => drawCard(ctx, s, i, 12, 12 + i * 154, 316, 146, ui));
   drawStatus(ctx, s, ui);
   drawBoard(ctx, s, ui);
-  drawStandings(ctx, s, ui);
+  if (s.phase === 'playing') drawActionBar(ctx, s, ui); else drawStandings(ctx, s, ui);
   drawHelp(ctx, s, ui);
+  drawItemPrompt(ctx, s, ui);
   drawFx(ctx, s, ui);
   drawParticles(ctx, ui);
   drawFound(ctx, s, ui);
@@ -695,4 +900,4 @@ export function drawAward(ctx, s, awards, ui) {
   drawButton(ctx, BTN.awardMenu, ui, { size: 24, sub: 'or press ENTER' });
 }
 
-export { AVATARS, TILE, BOARD, PLAYER_COLORS, RULES };
+export { AVATARS, BOARD, PLAYER_COLORS, RULES };

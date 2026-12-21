@@ -10,8 +10,8 @@ The Big Dig is a browser game for a 6-year-old and a parent on one keyboard. Pla
 - `node scripts/browser-smoke.js` (optional, needs Chrome and the server running) plays a whole game in headless Chrome and saves screenshots.
 
 ## Architecture rules (do not break these)
-1. **Game rules live in `src/logic.js` as pure functions**: they take a state and return a new state. Never mutate the input state. No DOM, canvas, audio, clock, `Math.random`, or Node APIs in `logic.js`, `biomes.js`, `rng.js`, `awards.js`, `bots.js` (`npm run check` enforces this).
-2. **Drawing code (`src/render.js`, `src/avatars.js`) only reads state.** It never changes it.
+1. **Game rules live in `src/logic.js` as pure functions**: they take a state and return a new state. Never mutate the input state. No DOM, canvas, audio, clock, `Math.random`, or Node APIs in `logic.js`, `biomes.js`, `rng.js`, `awards.js`, `bots.js`, `fx.js`, `ui.js`, `sim.js` (`npm run check` enforces this).
+2. **Drawing code (`src/render.js`, `src/avatars.js`) only reads state.** It never changes it. What the screen tells the player (prompts, which buttons are on, where the hook may go) is decided by pure helpers in `src/ui.js`, tested in `test/ui.test.js`.
 3. `src/main.js` is the only glue: menu, keyboard, animation loop, sounds. It may use `Math.random` only to pick a fresh seed.
 4. Randomness comes from `src/rng.js` and a per-game `seed`, so the same seed rebuilds the same map. Each level is generated from `(seed, levelIndex)`.
 5. Animations are staged in `main.js`: game state changes at once, but drawing uses the old state (`ui.anim.view`) until the dig reveal; any key skips the animation. Timing, messages and counters live in pure `src/fx.js` (tested in `test/fx.test.js`). Calm mode (menu checkbox or `R`) shortens everything and drops shaking.
@@ -21,15 +21,23 @@ The Big Dig is a browser game for a 6-year-old and a parent on one keyboard. Pla
 9. Kid-friendly: every level, sprite and sound must be friendly. Keep large icons with text labels, good contrast, and shapes as well as color.
 
 ## Changing rules or balance
-- Constants are in `RULES` in `src/logic.js` (grid size, tile weights, chest values, steal protection turns).
+- Constants are in `RULES` in `src/logic.js` (board size per player count, move range, boots bonus, hook reach, steal range, tile weights, chest values, steal protection turns).
 - After any rule change, add or update tests in `test/logic.test.js`, then re-run `npm run playtest` and update `docs/playtest-results.md`.
-- Pass criteria: first-player win rate within 3 points of 1/players, no stuck games, steal protection (2 turns) never broken.
+- Pass criteria: first-player win rate and every seat within 3 points of 1/players, no stuck games, no endless chase (40 turns in a row without a dig), steal protection (2 turns) never broken. `npm run playtest -- --tune` compares move range, board size and steal range.
 
 ## Game rules, short version
-- Turns pass after each dig (or steal). Space digs, arrows move the shovel, D uses a metal detector, B uses a bomb (items are free actions).
-- One shared key per level. Whoever holds it can open the locked chest. Digging onto the key holder's square steals it (free or 2 coins, set in the menu). A new holder is protected for two turns.
+- Players have a position on the board and start spread out on pre-dug start pads (nothing hidden there). Board: 7x5 for 2 or 3 players, 9x6 for 4.
+- A turn has two parts. **Move**: up to 3 steps up/down/left/right (a diagonal costs 2), split over as many moves as you like; you can walk through other players but not stop on them. Then **one finishing action**: dig the square you stand on (Space), steal the key (T), or skip (P). Power-ups are free actions.
+- You can only dig the exact square you stand on, and never an already dug square (move to a fresh one). If you cannot do anything useful the turn passes by itself.
+- One shared key per level. Whoever holds it can open the locked chest. **Steal**: finish your move within 1 square of the key holder (diagonals count) and press T (free or 2 coins, set in the menu). A new holder is protected for two turns.
+- Power-ups: detector (D, hot/warm/cold for the square you stand on), bomb (B, clears your row), boots (S, +2 steps this turn), grappling hook (G, one use: pull yourself up to 5 squares in a straight line for free, or grab the key from a holder up to 3 squares away in a straight line; ignores the 1-square rule but not the protection).
 - Any chest opened ends the level; everyone keeps their money and drops to the next level, starting with the player after the one who opened the chest.
 - Ladder: grass, dirt, stone, ores, then random middle biomes (no repeats), then a random finale (dragon hoard, crystal mine, or the impossible level).
+
+## Controls and UI
+- Keyboard: arrows step, Space digs, T steals, P skips, D/B/S/G power-ups. Mouse: click a lit square to walk there, then the big DIG HERE! button (or Space); clicking your own square also digs, but not right after a move click (double-click guard). Clicking a power-up on the active player's card uses it; the hook then asks for a lit square or an arrow key (Esc cancels).
+- The board lights the squares you can reach (with their step cost) and dims the rest, shows a footstep path under the mouse, and shows the key holder's steal zone (red, blue when protected) with STEAL! on squares you can steal from. The bottom bar says what to do next. Power-up keys are shown on the cards and as a "Press B to use your Bomb!" prompt, not in the corner legend.
+- Mouse and keyboard never need to be mixed up in a turn, but both work in the same turn.
 
 ## CI/CD
 - `.github/workflows/ci.yml` runs checks and tests on every pull request and push to `main`.

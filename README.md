@@ -13,13 +13,17 @@ npm run serve      # http://localhost:8080
 
 (ES modules do not load from `file://`, so use the tiny server above or any static server.)
 
-| Key | Action |
+| Key or click | Action |
 |---|---|
-| Arrow keys | Move the shovel |
-| Space | Dig (or steal the key by digging on the key holder's square) |
-| D / B | Use a metal detector / a bomb (free, before you dig) |
+| Arrow keys, or click a bright square | Move (up to 3 steps a turn) |
+| Space, or the DIG HERE! button | Dig the square you stand on (ends your turn) |
+| T, or the STEAL KEY! button | Steal the key when you are within 1 square of the holder |
+| P, or the SKIP button | End your turn without digging |
+| D / B / S / G, or click the power-up on your card | Detector / Bomb / Speed boots / Grappling hook (free, before you dig) |
 | M / N | Music on or off / sounds on or off |
 | Esc (twice) | Stop the game |
+
+Each turn you **move, then dig where you stand**. Bright squares show where you can walk (the number is the steps it costs). Stand next to the player with the key to steal it. A grappling hook lets you zip across the board or grab the key from up to 3 squares away.
 
 ## Develop
 No install, no build. `npm test`, `npm run check`, `npm run playtest`. See `agents.md` for the architecture rules and `docs/` for playtest results and the live-playtest feedback log template.

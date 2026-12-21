@@ -18,6 +18,7 @@ async function connect() {
 const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
 const key = async (k, code) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code ?? k, windowsVirtualKeyCode: ({ ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ' ': 32, Enter: 13, Escape: 27 })[k] ?? k.toUpperCase().charCodeAt(0), text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
+const click = async (x, y) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); };
 const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${out}/${name}.png`, Buffer.from(r.data, 'base64')); };
 
 try {
@@ -45,15 +46,24 @@ try {
     if (!s || (await ev('window.__bigDig.screen()')) === 'award') break;
     if (s.phase === 'levelEnd') { await shot(`lvl-${s.level + 1}-end`); await key(' '); await sleep(30); continue; }
     if (s.level !== lastLevel) { lastLevel = s.level; await sleep(300); await shot(`level-${s.level + 1}-${s.biome}${s.mod ? '-' + s.mod : ''}`); }
-    // Move the cursor with real arrow keys, then dig.
-    const target = await ev(`(() => { const g = window.__bigDig.state(); const o = []; for (let y = 0; y < g.rows; y++) for (let x = 0; x < g.cols; x++) { const t = g.tiles[y*g.cols+x]; if (!t.dug && !(t.kind==='chest'&&t.locked&&t.revealed&&g.holder!==g.active)) o.push([x,y]); } const p = o[Math.floor(Math.random()*o.length)]; return {p, c: g.cursor, flip: g.mod === 'flip'}; })()`);
-    if (!target.p) { await key(' '); continue; }
-    const dx = target.p[0] - target.c.x, dy = target.p[1] - target.c.y;
-    for (let i = 0; i < Math.abs(dx); i++) await key((dx > 0) !== target.flip ? 'ArrowRight' : 'ArrowLeft');
-    for (let i = 0; i < Math.abs(dy); i++) await key(dy > 0 ? 'ArrowDown' : 'ArrowUp');
+    // Play a turn with the real mouse and keyboard: click a lit square to walk there, then dig
+    // (Space), steal (T) or skip (P). Uses the game's own logic to know which squares are lit.
+    const plan = await ev(`(async () => {
+      const L = await import('/src/logic.js'); const R = await import('/src/render.js');
+      const g = window.__bigDig.state(); const c = document.getElementById('game').getBoundingClientRect();
+      const px = (t) => { const r = R.tileRect(g, t.x, t.y); return { x: c.left + (r.x + r.w / 2) / R.W * c.width, y: c.top + (r.y + r.h / 2) / R.H * c.height }; };
+      const steals = L.stealSpots(g), digs = L.digSquares(g);
+      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      if (steals.length && Math.random() < 0.7) { const t = pick(steals); return { act: 't', at: t.cost ? px(t) : null }; }
+      if (digs.length) { const t = pick(digs); return { act: ' ', at: t.cost ? px(t) : null }; }
+      return { act: 'p', at: null };
+    })()`);
     if (shots < 2 && s.turn > 3) { await shot(`mid-${shots++}`); }
-    if (Math.random() < 0.3) await key('d'); if (Math.random() < 0.3) await key('b');
-    await key(' ');
+    if (Math.random() < 0.3) await key(['d', 'b', 's'][Math.floor(Math.random() * 3)]);
+    if (Math.random() < 0.2) { await key('g'); await key(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'][Math.floor(Math.random() * 4)]); }
+    if (plan.at) await click(plan.at.x, plan.at.y);
+    await sleep(30);
+    await key(plan.act);
     await sleep(15);
   }
   await sleep(500);

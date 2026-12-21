@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { digOutcome, digTiming, foundMessage, stepCounter, easeInOut, descentText, descentTiming } from '../src/fx.js';
-import { createGame, dig, setCursor, advance } from '../src/logic.js';
+import { createGame, dig, moveTo, advance, digSquares } from '../src/logic.js';
 
 const players = [{ name: 'Mia', avatar: 0 }, { name: 'Sam', avatar: 1 }];
 
@@ -9,10 +9,10 @@ test('every dig in a real game has an outcome and a message', () => {
   let s = createGame({ seed: 7, players, levels: 4, stealCost: 0 });
   let seen = 0;
   for (let guard = 0; guard < 200 && s.phase === 'playing'; guard++) {
-    const open = s.tiles.map((t, i) => ({ t, i })).filter(({ t }) => !t.dug && !(t.kind === 'chest' && t.locked && t.revealed));
+    const open = digSquares(s);
     if (!open.length) break;
-    const { i } = open[guard % open.length];
-    const next = dig(setCursor(s, i % s.cols, Math.floor(i / s.cols)));
+    const o = open[guard % open.length];
+    const next = dig(moveTo(s, o.x, o.y));
     if (next.events.length) {
       const o = digOutcome(next.events);
       if (o) {
@@ -40,6 +40,8 @@ test('messages say what was found', () => {
   assert.equal(foundMessage({ type: 'sand' }, 'Mia').title, 'Just sand!');
   assert.match(foundMessage({ type: 'powerup', item: 'bomb' }, 'Mia').title, /bomb/);
   assert.match(foundMessage({ type: 'powerup', item: 'detector' }, 'Mia').title, /detector/);
+  assert.match(foundMessage({ type: 'powerup', item: 'boots' }, 'Mia').sub, /Press S/);
+  assert.match(foundMessage({ type: 'powerup', item: 'grapple' }, 'Mia').sub, /Press G/);
   assert.match(foundMessage({ type: 'chest', value: 12 }, 'Mia').title, /12 coins/);
 });
 
