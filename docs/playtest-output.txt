@@ -1,0 +1,17 @@
+Bot playtests: 10000 games per row, 10 levels
+
+players steal  bots           1st-win  expected  seat win rates          steals  turns  coins   stuck  protect-breaks  PASS
+2      0      random/random    50.7%     50.0%  50.7% 49.3%              1.60    153    172      0              0  yes
+2      2      random/random    50.4%     50.0%  50.4% 49.6%              1.57    153    169      0              0  yes
+3      0      random/random/random   34.8%     33.3%  34.8% 33.2% 31.9%        2.18    157    170      0              0  yes
+3      2      random/random/random   34.2%     33.3%  34.2% 33.4% 32.3%        2.11    157    166      0              0  yes
+4      0      random/random/random/random   27.0%     25.0%  27.0% 25.1% 24.1% 23.8%   2.64    159    168      0              0  yes
+4      2      random/random/random/random   26.9%     25.0%  26.9% 25.2% 24.0% 23.9%   2.52    159    164      0              0  yes
+
+Skill check (greedy bot in seat 0 vs random bots; also all-greedy fairness):
+2p steal=0: greedy wins 93.4% vs fair share 50.0%; all-greedy seat0 49.6%; greedy avg steals 7.37; stuck 0; breaks 0
+2p steal=2: greedy wins 90.0% vs fair share 50.0%; all-greedy seat0 50.5%; greedy avg steals 1.82; stuck 0; breaks 0
+3p steal=0: greedy wins 88.9% vs fair share 33.3%; all-greedy seat0 35.3%; greedy avg steals 7.54; stuck 0; breaks 0
+3p steal=2: greedy wins 84.8% vs fair share 33.3%; all-greedy seat0 34.1%; greedy avg steals 2.27; stuck 0; breaks 0
+4p steal=0: greedy wins 83.5% vs fair share 25.0%; all-greedy seat0 26.1%; greedy avg steals 16.50; stuck 0; breaks 0
+4p steal=2: greedy wins 77.1% vs fair share 25.0%; all-greedy seat0 25.7%; greedy avg steals 8.29; stuck 0; breaks 0

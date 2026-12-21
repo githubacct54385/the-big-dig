@@ -1,0 +1,440 @@
+[
+  {
+    "players": 2,
+    "stealCost": 0,
+    "bots": "random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      5073,
+      4927
+    ],
+    "steals": 15961,
+    "turns": 1526283,
+    "coins": 1723771,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.5073,
+      0.4927
+    ],
+    "firstWinRate": 0.5073,
+    "expected": 0.5,
+    "avgSteals": 1.5961,
+    "avgTurns": 152.6283,
+    "avgCoins": 172.3771,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 2,
+    "stealCost": 2,
+    "bots": "random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      5044.5,
+      4955.5
+    ],
+    "steals": 15728,
+    "turns": 1527761,
+    "coins": 1694008,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.50445,
+      0.49555
+    ],
+    "firstWinRate": 0.50445,
+    "expected": 0.5,
+    "avgSteals": 1.5728,
+    "avgTurns": 152.7761,
+    "avgCoins": 169.4008,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 3,
+    "stealCost": 0,
+    "bots": "random/random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      3481.333333333334,
+      3324.833333333334,
+      3193.833333333334
+    ],
+    "steals": 21780,
+    "turns": 1568184,
+    "coins": 1701075,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.3481333333333334,
+      0.3324833333333334,
+      0.3193833333333334
+    ],
+    "firstWinRate": 0.3481333333333334,
+    "expected": 0.3333333333333333,
+    "avgSteals": 2.178,
+    "avgTurns": 156.8184,
+    "avgCoins": 170.1075,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 3,
+    "stealCost": 2,
+    "bots": "random/random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      3422.333333333334,
+      3344.333333333334,
+      3233.333333333334
+    ],
+    "steals": 21120,
+    "turns": 1568392,
+    "coins": 1661811,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.3422333333333334,
+      0.3344333333333334,
+      0.3233333333333334
+    ],
+    "firstWinRate": 0.3422333333333334,
+    "expected": 0.3333333333333333,
+    "avgSteals": 2.112,
+    "avgTurns": 156.8392,
+    "avgCoins": 166.1811,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 4,
+    "stealCost": 0,
+    "bots": "random/random/random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      2699.666666666667,
+      2509,
+      2408.6666666666665,
+      2382.6666666666665
+    ],
+    "steals": 26415,
+    "turns": 1592646,
+    "coins": 1684228,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.2699666666666667,
+      0.2509,
+      0.24086666666666665,
+      0.23826666666666665
+    ],
+    "firstWinRate": 0.2699666666666667,
+    "expected": 0.25,
+    "avgSteals": 2.6415,
+    "avgTurns": 159.2646,
+    "avgCoins": 168.4228,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 4,
+    "stealCost": 2,
+    "bots": "random/random/random/random",
+    "games": 10000,
+    "firstWins": 0,
+    "seatWins": [
+      2687.7500000000005,
+      2524.916666666667,
+      2396.75,
+      2390.583333333334
+    ],
+    "steals": 25228,
+    "turns": 1590516,
+    "coins": 1635872,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.26877500000000004,
+      0.25249166666666667,
+      0.239675,
+      0.2390583333333334
+    ],
+    "firstWinRate": 0.26877500000000004,
+    "expected": 0.25,
+    "avgSteals": 2.5228,
+    "avgTurns": 159.0516,
+    "avgCoins": 163.5872,
+    "pass": {
+      "firstPlayer": true,
+      "noStuck": true,
+      "protection": true
+    }
+  },
+  {
+    "players": 2,
+    "stealCost": 0,
+    "bots": "greedy/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      4669,
+      331
+    ],
+    "steals": 13175,
+    "turns": 600253,
+    "coins": 817594,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.9338,
+      0.0662
+    ],
+    "firstWinRate": 0.9338,
+    "expected": 0.5,
+    "avgSteals": 2.635,
+    "avgTurns": 120.0506,
+    "avgCoins": 163.5188,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.4964,
+    "allGreedyAvgSteals": 7.3656,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  },
+  {
+    "players": 2,
+    "stealCost": 2,
+    "bots": "greedy/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      4497.5,
+      502.5
+    ],
+    "steals": 7163,
+    "turns": 594289,
+    "coins": 801101,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.8995,
+      0.1005
+    ],
+    "firstWinRate": 0.8995,
+    "expected": 0.5,
+    "avgSteals": 1.4326,
+    "avgTurns": 118.8578,
+    "avgCoins": 160.2202,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.5048,
+    "allGreedyAvgSteals": 1.8152,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  },
+  {
+    "players": 3,
+    "stealCost": 0,
+    "bots": "greedy/random/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      4445,
+      289.5,
+      265.5
+    ],
+    "steals": 16653,
+    "turns": 639518,
+    "coins": 819919,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.889,
+      0.0579,
+      0.0531
+    ],
+    "firstWinRate": 0.889,
+    "expected": 0.3333333333333333,
+    "avgSteals": 3.3306,
+    "avgTurns": 127.9036,
+    "avgCoins": 163.9838,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.3526666666666667,
+    "allGreedyAvgSteals": 7.5448,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  },
+  {
+    "players": 3,
+    "stealCost": 2,
+    "bots": "greedy/random/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      4237.833333333333,
+      393.83333333333337,
+      368.33333333333337
+    ],
+    "steals": 10700,
+    "turns": 635505,
+    "coins": 794446,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.8475666666666666,
+      0.07876666666666668,
+      0.07366666666666667
+    ],
+    "firstWinRate": 0.8475666666666666,
+    "expected": 0.3333333333333333,
+    "avgSteals": 2.14,
+    "avgTurns": 127.101,
+    "avgCoins": 158.8892,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.3408,
+    "allGreedyAvgSteals": 2.268,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  },
+  {
+    "players": 4,
+    "stealCost": 0,
+    "bots": "greedy/random/random/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      4175.5,
+      266.5,
+      269,
+      289
+    ],
+    "steals": 19788,
+    "turns": 670664,
+    "coins": 817241,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.8351,
+      0.0533,
+      0.0538,
+      0.0578
+    ],
+    "firstWinRate": 0.8351,
+    "expected": 0.25,
+    "avgSteals": 3.9576,
+    "avgTurns": 134.1328,
+    "avgCoins": 163.4482,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.2608,
+    "allGreedyAvgSteals": 16.498,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  },
+  {
+    "players": 4,
+    "stealCost": 2,
+    "bots": "greedy/random/random/random",
+    "games": 5000,
+    "firstWins": 0,
+    "seatWins": [
+      3852.6666666666665,
+      377.6666666666667,
+      396.5,
+      373.16666666666663
+    ],
+    "steals": 13673,
+    "turns": 670168,
+    "coins": 788207,
+    "capHits": 0,
+    "protectViolations": 0,
+    "stealsWithin2": 0,
+    "botWins": {},
+    "seatWinRate": [
+      0.7705333333333333,
+      0.07553333333333334,
+      0.0793,
+      0.07463333333333333
+    ],
+    "firstWinRate": 0.7705333333333333,
+    "expected": 0.25,
+    "avgSteals": 2.7346,
+    "avgTurns": 134.0336,
+    "avgCoins": 157.6414,
+    "pass": {
+      "firstPlayer": false,
+      "noStuck": true,
+      "protection": true
+    },
+    "allGreedyFirstWin": 0.25693333333333335,
+    "allGreedyAvgSteals": 8.29,
+    "allGreedyStuck": 0,
+    "allGreedyProtect": 0,
+    "kind": "skill"
+  }
+]

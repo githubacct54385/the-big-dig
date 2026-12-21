@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Static checks (CSP, no third-party files, pure logic)
+        run: npm run check
+      - name: Unit tests
+        run: npm test
+      - name: Quick bot playtest (fairness and stuck-game guard)
+        run: node scripts/playtest.js --games 400

@@ -1,0 +1,15 @@
+{
+  "name": "the-big-dig",
+  "version": "0.1.0",
+  "description": "A two-to-four player digging game for a kid and a grown-up on one keyboard.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "check": "node scripts/check.js",
+    "playtest": "node scripts/playtest.js",
+    "serve": "node scripts/serve.js"
+  },
+  "engines": { "node": ">=20" }
+}
