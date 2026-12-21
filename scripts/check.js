@@ -30,7 +30,7 @@ for (const f of shipped) {
   if (f.startsWith('src/') && /Math\.random/.test(code(t)) && !['src/main.js'].includes(f)) fail.push(`${f}: Math.random is only allowed in main.js (picking a fresh seed)`);
 }
 // 3. Game logic stays pure: no browser or Node APIs.
-for (const f of ['src/logic.js', 'src/biomes.js', 'src/rng.js', 'src/awards.js', 'src/bots.js', 'src/fx.js']) {
+for (const f of ['src/logic.js', 'src/biomes.js', 'src/rng.js', 'src/awards.js', 'src/bots.js', 'src/fx.js', 'src/ui.js', 'src/sim.js']) {
   const t = readFileSync(join(root, f), 'utf8');
   if (/\b(document|window|canvas|AudioContext|localStorage|Date\.now|performance\.now|require\(|process\.|Math\.random)/.test(code(t))) fail.push(`${f}: pure logic must not touch the DOM, clock or Node`);
 }

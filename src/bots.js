@@ -1,23 +1,77 @@
 // Two simple bots used for fairness playtests. They only use information a human could see:
 // revealed tiles and the metal detector hint (never hidden tile contents).
-import { digAt, setCursor, useItem, legalDigs, canStealNow, visibleKind, dig } from './logic.js';
+// A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
+import {
+  moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
+  canStealFrom, reachable, visibleKind, canDigTile, RULES,
+} from './logic.js';
 
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+const turnOver = (cur, me) => cur.active !== me || cur.phase !== 'playing';
+
+// Finish the turn from where we stand: dig if we can, else steal if we can, else pass.
+function finish(cur) {
+  if (canDigHere(cur)) return dig(cur);
+  if (canStealFrom(cur)) return steal(cur);
+  return pass(cur);
+}
+
+// Walk to the reachable square closest to `target` (ties: fewest steps), then finish.
+function approach(cur, target) {
+  const me = cur.active;
+  const here = cur.players[me].pos;
+  let best = null;
+  for (const r of reachable(cur)) {
+    const d = dist(r, target);
+    if (!best || d < best.d || (d === best.d && r.cost < best.cost)) best = { ...r, d };
+  }
+  let next = cur;
+  if (best && (best.x !== here.x || best.y !== here.y)) next = moveTo(cur, best.x, best.y);
+  return turnOver(next, me) ? next : finish(next);
+}
+
+// Walk exactly to `target` (it must be one of the reachable squares), then dig.
+function goAndDig(cur, target) {
+  const next = moveTo(cur, target.x, target.y);
+  return turnOver(next, cur.active) ? next : dig(next);
+}
 
 function randomTurn(s, rng) {
   let cur = s;
   const me = cur.active;
   // Sometimes use a power-up first.
-  for (const item of ['bomb', 'detector']) {
-    if (cur.players[me].inv[item] > 0 && rng.next() < 0.3) {
-      const x = rng.int(cur.cols), y = rng.int(cur.rows);
-      cur = useItem(setCursor(cur, x, y), item);
-      if (cur.active !== me || cur.phase !== 'playing') return cur;
+  const inv = (k) => cur.players[me].inv[k];
+  if (inv('boots') > 0 && !cur.boosted && rng.next() < 0.3) cur = useItem(cur, 'boots');
+  if (inv('grapple') > 0 && rng.next() < 0.3) {
+    const { pulls, grab } = grappleTargets(cur);
+    const all = [...pulls, ...grab];
+    if (all.length) {
+      const t = rng.pick(all);
+      cur = grapple(cur, t.x, t.y);
+      if (turnOver(cur, me)) return cur;
     }
   }
-  const options = legalDigs(cur);
-  const o = rng.pick(options);
-  return digAt(cur, o.x, o.y);
+  for (const item of ['bomb', 'detector']) {
+    if (inv(item) > 0 && rng.next() < 0.3) {
+      cur = useItem(cur, item);
+      if (turnOver(cur, me)) return cur;
+    }
+  }
+  const digs = digSquares(cur);
+  const spots = stealSpots(cur);
+  const n = digs.length + (spots.length ? 1 : 0);
+  if (n === 0) {
+    // Nothing to dig in reach: walk toward a random square that could be dug, then pass.
+    const targets = [];
+    for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) if (canDigTile(cur, x, y)) targets.push({ x, y });
+    return targets.length ? approach(cur, rng.pick(targets)) : pass(cur);
+  }
+  const k = rng.int(n);
+  if (k < digs.length) return goAndDig(cur, digs[k]);
+  const spot = rng.pick(spots);
+  const next = moveTo(cur, spot.x, spot.y);
+  return turnOver(next, me) ? next : steal(next);
 }
 
 function greedyTurn(s, rng) {
@@ -32,54 +86,110 @@ function greedyTurn(s, rng) {
   };
   const lockedKnown = find((k) => k === 'lockedChest');
 
+  // Head for a goal square: dig it if we can reach it this turn (using boots or the hook if
+  // that makes it possible), otherwise walk as close as we can.
+  const goTo = (target) => {
+    if (digSquares(cur).some((r) => r.x === target.x && r.y === target.y)) return goAndDig(cur, target);
+    const inv = cur.players[me].inv;
+    const here = cur.players[me].pos;
+    if (inv.grapple > 0 && (target.x === here.x || target.y === here.y) && dist(here, target) <= RULES.grappleSelf &&
+        dist(here, target) > cur.steps) {
+      const g = grapple(cur, target.x, target.y);
+      if (turnOver(g, me)) return g;
+      if (g.lastBlocked === null) { cur = g; return goAndDig(cur, target); }
+    }
+    if (inv.boots > 0 && !cur.boosted && dist(here, target) > cur.steps && dist(here, target) <= cur.steps + RULES.bootsBonus) {
+      cur = useItem(cur, 'boots');
+      if (digSquares(cur).some((r) => r.x === target.x && r.y === target.y)) return goAndDig(cur, target);
+    }
+    return approach(cur, target);
+  };
+
   // 1. Open the locked chest if we hold the key.
-  if (cur.holder === me && lockedKnown.length) return digAt(cur, lockedKnown[0].x, lockedKnown[0].y);
+  if (cur.holder === me && lockedKnown.length) return goTo(lockedKnown[0]);
   // 2. Open a plain chest we can see.
   const plain = find((k) => k === 'chest');
-  if (plain.length) return digAt(cur, plain[0].x, plain[0].y);
+  if (plain.length) return goTo(plain[0]);
   // 3. Grab a key we can see.
   const key = find((k) => k === 'key');
-  if (key.length && cur.holder !== me) return digAt(cur, key[0].x, key[0].y);
+  if (key.length && cur.holder !== me) return goTo(key[0]);
   // 4. Steal when it is worth it.
-  if (canStealNow(cur, me)) {
+  if (cur.holder !== null && cur.holder !== me && cur.protect === 0) {
     const worth = lockedKnown.length > 0 || (cur.cfg.stealCost === 0 && rng.next() < 0.5);
-    if (worth) {
-      const p = cur.players[cur.holder].pos;
-      return digAt(cur, p.x, p.y);
+    if (worth && cur.players[me].money >= cur.cfg.stealCost) {
+      if (canStealFrom(cur)) return steal(cur);
+      const spots = stealSpots(cur);
+      if (spots.length) {
+        spots.sort((a, b) => a.cost - b.cost);
+        const next = moveTo(cur, spots[0].x, spots[0].y);
+        return turnOver(next, me) ? next : steal(next);
+      }
+      const { grab } = grappleTargets(cur);
+      if (cur.players[me].inv.grapple > 0 && grab.length) return grapple(cur, grab[0].x, grab[0].y);
+      // Chase the holder (boots help if they put the holder within reach).
+      if (cur.players[me].inv.boots > 0 && !cur.boosted) {
+        const boosted = useItem(cur, 'boots');
+        if (stealSpots(boosted).length) cur = boosted;
+      }
+      const spots2 = stealSpots(cur);
+      if (spots2.length) {
+        spots2.sort((a, b) => a.cost - b.cost);
+        const next = moveTo(cur, spots2[0].x, spots2[0].y);
+        return turnOver(next, me) ? next : steal(next);
+      }
+      return approach(cur, cur.players[cur.holder].pos);
     }
   }
-  const hidden = find((k) => k === 'hidden').filter((p) => legalDigs(cur).some((o) => !o.steal && o.x === p.x && o.y === p.y));
-  // 5. Bomb the row with the most hidden tiles.
+  const hidden = find((k) => k === 'hidden');
+  // 5. Bomb the row with the most hidden tiles (walk into that row first).
   if (cur.players[me].inv.bomb > 0 && hidden.length > 0) {
+    const reach = reachable(cur);
     const rows = new Array(cur.rows).fill(0);
     for (const h of hidden) rows[h.y] += 1;
-    const best = rows.indexOf(Math.max(...rows));
-    if (rows[best] >= 3) {
-      cur = useItem(setCursor(cur, 0, best), 'bomb');
-      if (cur.active !== me || cur.phase !== 'playing') return cur;
+    let bestRow = -1;
+    for (const r of reach) if (bestRow < 0 || rows[r.y] > rows[bestRow]) bestRow = r.y;
+    if (bestRow >= 0 && rows[bestRow] >= 3) {
+      const spot = reach.filter((r) => r.y === bestRow).sort((a, b) => a.cost - b.cost)[0];
+      cur = moveTo(cur, spot.x, spot.y);
+      if (turnOver(cur, me)) return cur;
+      cur = useItem(cur, 'bomb');
+      if (turnOver(cur, me)) return cur;
       return greedyTurn(cur, rng);
     }
   }
-  const opts = legalDigs(cur).filter((o) => !o.steal);
-  if (opts.length === 0) { const o = legalDigs(cur)[0]; return digAt(cur, o.x, o.y); }
-  // 6. Metal detector: probe a random tile and dig near the answer.
-  let pool = opts;
+  const opts = digSquares(cur);
+  if (opts.length === 0) {
+    // Nothing to dig in reach: walk toward the nearest square we could dig.
+    let near = null;
+    const here = cur.players[me].pos;
+    for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) {
+      if (!canDigTile(cur, x, y)) continue;
+      const d = dist(here, { x, y });
+      if (!near || d < near.d) near = { x, y, d };
+    }
+    return near ? approach(cur, near) : pass(cur);
+  }
+  // 6. Metal detector: walk to a square, probe it, and dig near the answer.
   if (cur.players[me].inv.detector > 0 && hidden.length > 0) {
-    const probe = rng.pick(hidden);
-    cur = useItem(setCursor(cur, probe.x, probe.y), 'detector');
+    const probe = rng.pick(opts);
+    cur = moveTo(cur, probe.x, probe.y);
+    if (turnOver(cur, me)) return cur;
+    cur = useItem(cur, 'detector');
     const lvl = cur.hint.level;
-    const near = opts.filter((o) => {
+    const near = digSquares(cur).filter((o) => {
       const d = dist(o, probe);
       return lvl === 'hot' ? d <= 2 : lvl === 'warm' ? d > 2 && d <= 4 : d > 4;
     });
-    if (near.length) pool = near;
+    if (near.length) return goAndDig(cur, rng.pick(near));
+    return finish(cur);
   }
-  const o = rng.pick(pool);
-  return digAt(cur, o.x, o.y);
+  return goAndDig(cur, rng.pick(opts));
 }
 
 export const BOTS = { random: randomTurn, greedy: greedyTurn };
 
 export function botTurn(s, kind, rng) {
-  return BOTS[kind](s, rng);
+  const out = BOTS[kind](s, rng);
+  // Safety net: a bot must always end its turn (or the level).
+  return out.active === s.active && out.phase === 'playing' && out.turn === s.turn ? pass(out) : out;
 }

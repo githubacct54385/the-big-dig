@@ -1,0 +1,92 @@
+// Pure helpers that decide what the screen should tell the active player (prompts, which
+// actions are possible, where a hook can go). No DOM, canvas or clock, so they can be tested.
+import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets } from './logic.js';
+
+// Order matters: this is the order of the power-up slots on a player card.
+export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple'];
+export const ITEM_INFO = {
+  detector: { label: 'Detector', key: 'd', prompt: 'Press D to use the Metal Detector!' },
+  bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
+  boots: { label: 'Boots', key: 's', prompt: 'Press S for speed boots: +2 steps!' },
+  grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
+};
+
+// Is this power-up worth using right now? (It must be owned, and make sense.)
+export function itemUsable(s, item, who = s.active) {
+  if (s.phase !== 'playing' || who !== s.active) return false;
+  if (s.players[who].inv[item] < 1) return false;
+  if (item === 'boots') return !s.boosted;
+  if (item === 'grapple') {
+    const t = grappleTargets(s, who);
+    return t.pulls.length + t.grab.length > 0;
+  }
+  return true;
+}
+
+export function usableItems(s) {
+  return ITEM_ORDER.filter((k) => itemUsable(s, k));
+}
+
+// The big buttons for the active player's finishing actions.
+export function actionState(s) {
+  const holder = s.holder;
+  const me = s.active;
+  const canDig = canDigHere(s);
+  const canSteal = canStealFrom(s);
+  let stealWhy = '';
+  if (!canSteal) {
+    if (holder === null) stealWhy = 'Nobody has the key';
+    else if (holder === me) stealWhy = 'You have the key';
+    else if (s.protect > 0) stealWhy = 'Key is protected';
+    else if (s.players[me].money < s.cfg.stealCost) stealWhy = `Costs ${s.cfg.stealCost} coins`;
+    else stealWhy = 'Get closer';
+  }
+  return { dig: { enabled: canDig }, steal: { enabled: canSteal, why: stealWhy }, pass: { enabled: true } };
+}
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// Two short lines that say what to do next. Written for a 6-year-old reader.
+export function turnPrompt(s) {
+  const a = actionState(s);
+  const left = s.steps;
+  const steps = left > 0 ? `${plural(left, 'step')} left` : 'No steps left';
+  if (a.steal.enabled && a.dig.enabled) return { title: 'Dig here, or steal the key!', sub: `${steps}. Space digs. T steals.` };
+  if (a.steal.enabled) return { title: 'You can STEAL the key!', sub: 'Press T or click Steal.' };
+  if (a.dig.enabled) return { title: 'Dig where you stand!', sub: `${steps}. Press Space or click Dig here.` };
+  const standing = s.tiles[s.players[s.active].pos.y * s.cols + s.players[s.active].pos.x];
+  if (left > 0) return { title: 'Move to a bright square', sub: standing.dug ? `${steps}. Already dug here: find a fresh square.` : `${steps}. Click a square or use the arrows.` };
+  return { title: 'No dig here', sub: 'Press P or click Skip to end your turn.' };
+}
+
+// "Press B to use your Bomb!" for the first usable item, rotating through them with `tick`.
+export function itemPrompt(s, tick = 0) {
+  const items = usableItems(s);
+  if (!items.length) return null;
+  const k = items[Math.floor(tick) % items.length];
+  return { item: k, text: ITEM_INFO[k].prompt, count: items.length };
+}
+
+// Keyboard aim for the hook: an arrow key means "that way". Grab the key holder if they are in
+// that line and in range, else pull as far as possible (up to the hook's reach).
+export function grappleDirection(s, dx, dy, who = s.active) {
+  const me = s.players[who].pos;
+  const t = grappleTargets(s, who);
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  const inDir = (q) => Math.sign(q.x - me.x) === sx && Math.sign(q.y - me.y) === sy && (q.x === me.x || q.y === me.y);
+  const grab = t.grab.find(inDir);
+  if (grab) return { x: grab.x, y: grab.y, mode: 'grab' };
+  const pulls = t.pulls.filter(inDir).sort((a, b) => b.cost - a.cost);
+  // Farthest free square in this direction (the path may cross players, so just take the farthest).
+  return pulls.length ? { x: pulls[0].x, y: pulls[0].y, mode: 'pull' } : null;
+}
+
+// Squares to light up for each kind of help, for the renderer.
+export function guides(s) {
+  return {
+    reach: reachable(s),
+    digs: digSquares(s),
+    steals: stealSpots(s),
+    hook: grappleTargets(s),
+  };
+}

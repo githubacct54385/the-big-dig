@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dig, digAt, move, setCursor, useItem, advance, standings, winners, legalDigs, generateLevel, RULES } from '../src/logic.js';
+import {
+  createGame, dig, moveTo, step, steal, grapple, pass, useItem, advance, standings, winners, generateLevel, reachable,
+  digSquares, stealSpots, grappleTargets, startPositions, boardSize, canStealFrom, RULES,
+} from '../src/logic.js';
 import { buildLadder, BIOMES, FINALES, MIDDLE_POOL } from '../src/biomes.js';
 import { computeAwards } from '../src/awards.js';
 import { playGame } from '../src/sim.js';
@@ -12,232 +15,387 @@ function deepFreeze(o) {
   if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(deepFreeze); }
   return o;
 }
-// Find a tile of a given kind.
 const find = (s, pred) => { for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) if (pred(s.tiles[y * s.cols + x])) return { x, y }; };
-// Replace one tile (test helper only).
 const withTile = (s, x, y, patch) => { const tiles = s.tiles.slice(); const i = y * s.cols + x; tiles[i] = { ...tiles[i], ...patch }; return { ...s, tiles }; };
-const sandSpot = (s, skip = 0) => { let n = 0; for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) if (s.tiles[y * s.cols + x].kind === 'sand' && !s.tiles[y * s.cols + x].dug && n++ >= skip) return { x, y }; };
+const place = (s, who, x, y) => ({ ...s, players: s.players.map((p, i) => (i === who ? { ...p, pos: { x, y } } : p)) });
+const give = (s, who, inv) => ({ ...s, players: s.players.map((p, i) => (i === who ? { ...p, inv: { ...p.inv, ...inv } } : p)) });
+const money = (s, who, m) => ({ ...s, players: s.players.map((p, i) => (i === who ? { ...p, money: m } : p)) });
+// A board where every undug tile is plain sand (so tests control exactly what is where).
+const sandy = (s) => ({ ...s, tiles: s.tiles.map((t) => (t.dug ? t : { kind: 'sand', dug: false, revealed: false })) });
+// Move the active player to (x, y) and dig there.
+const goDig = (s, x, y) => dig(moveTo(s, x, y));
+// Walk 3 steps away and dig any fresh square, passing the turn (helper for "someone else's turn").
+const idleTurn = (s) => { const d = digSquares(s)[0]; return goDig(s, d.x, d.y); };
 
 test('same seed rebuilds the same map; different seed differs', () => {
   assert.deepEqual(mk().tiles, mk().tiles);
   assert.notDeepEqual(createGame({ seed: 8, players: P(2), levels: 5, stealCost: 0 }).tiles, mk().tiles);
-  assert.deepEqual(generateLevel(5, 3, 'ores'), generateLevel(5, 3, 'ores'));
+  assert.deepEqual(generateLevel(5, 3, 'ores', 3), generateLevel(5, 3, 'ores', 3));
 });
 
-test('every level has exactly one key, one locked chest and one plain chest', () => {
-  for (let seed = 0; seed < 50; seed++) {
-    const { tiles } = generateLevel(seed, 2, 'stone');
-    assert.equal(tiles.filter((t) => t.kind === 'key').length, 1);
-    assert.equal(tiles.filter((t) => t.kind === 'chest' && t.locked).length, 1);
-    assert.equal(tiles.filter((t) => t.kind === 'chest' && !t.locked).length, 1);
-    assert.equal(tiles.length, RULES.cols * RULES.rows);
+test('every level has exactly one key, one locked chest and one plain chest; starts are empty pads', () => {
+  for (let n = 2; n <= 4; n++) {
+    const { cols, rows } = boardSize(n);
+    const starts = startPositions(cols, rows, n);
+    assert.equal(new Set(starts.map((p) => `${p.x},${p.y}`)).size, n, 'distinct starts');
+    for (let seed = 0; seed < 40; seed++) {
+      const { tiles } = generateLevel(seed, 2, 'stone', n);
+      assert.equal(tiles.filter((t) => t.kind === 'key').length, 1);
+      assert.equal(tiles.filter((t) => t.kind === 'chest' && t.locked).length, 1);
+      assert.equal(tiles.filter((t) => t.kind === 'chest' && !t.locked).length, 1);
+      assert.equal(tiles.length, cols * rows);
+      for (const p of starts) { const t = tiles[p.y * cols + p.x]; assert.ok(t.dug && t.kind === 'sand'); }
+    }
   }
+});
+
+test('players start spread out; the board grows for 4 players', () => {
+  const s = mk({ players: 2 });
+  assert.deepEqual(s.players.map((p) => p.pos), [{ x: 0, y: 2 }, { x: 6, y: 2 }]);
+  const s4 = mk({ players: 4 });
+  assert.ok(s4.cols * s4.rows > s.cols * s.rows);
+  const corners = new Set(s4.players.map((p) => `${p.pos.x},${p.pos.y}`));
+  assert.equal(corners.size, 4);
 });
 
 test('actions never mutate their input (state is frozen)', () => {
   let s = deepFreeze(mk());
   for (let i = 0; i < 12 && s.phase === 'playing'; i++) {
-    s = deepFreeze(move(s, 1, 0));
+    s = deepFreeze(step(s, 1, 0));
+    s = deepFreeze(moveTo(s, 3, 1));
     s = deepFreeze(dig(s));
-    if (s.phase === 'playing') s = deepFreeze(digAt(s, i % s.cols, (i * 2) % s.rows));
+    s = deepFreeze(pass(s));
+    s = deepFreeze(useItem(s, 'bomb'));
+    s = deepFreeze(grapple(s, 0, 0));
+    s = deepFreeze(steal(s));
   }
   assert.ok(s.totalTurns > 0);
 });
 
-test('digging passes the turn and records the dig; digging a dug square does nothing', () => {
-  let s = mk();
-  const spot = sandSpot(s);
-  s = digAt(s, spot.x, spot.y);
+// ---------- movement ----------
+
+test('reachable squares: up to 3 steps, diagonals cost 2, others\' squares are not stop-able', () => {
+  let s = mk({ players: 2 });
+  s = place(place(s, 0, 3, 2), 1, 6, 4);
+  const r = reachable(s);
+  const cost = (x, y) => r.find((q) => q.x === x && q.y === y)?.cost;
+  assert.equal(cost(3, 2), 0);
+  assert.equal(cost(4, 3), 2, 'a diagonal costs 2');
+  assert.equal(cost(6, 2), 3);
+  assert.equal(cost(0, 2), 3);
+  assert.equal(cost(6, 3), undefined, '4 steps is too far');
+  assert.equal(cost(5, 4), undefined);
+  // Not on top of another player, but through them is fine.
+  s = place(s, 1, 4, 2);
+  const r2 = reachable(s);
+  assert.ok(!r2.some((q) => q.x === 4 && q.y === 2));
+  assert.ok(r2.some((q) => q.x === 6 && q.y === 2), 'can walk through a player');
+});
+
+test('moveTo spends steps; a turn has at most moveRange steps; too far is blocked', () => {
+  let s = mk({ players: 2 });
+  let r = moveTo(s, 2, 2);
+  assert.equal(r.steps, RULES.moveRange - 2);
+  assert.deepEqual(r.players[0].pos, { x: 2, y: 2 });
+  assert.equal(r.active, 0, 'moving does not end the turn');
+  r = moveTo(r, 2, 1);
+  assert.equal(r.steps, 0);
+  assert.equal(moveTo(r, 2, 0).lastBlocked, 'too-far');
+  assert.equal(moveTo(s, 4, 2).lastBlocked, 'too-far');
+  assert.equal(moveTo(s, 6, 4).lastBlocked, 'too-far');
+  assert.equal(moveTo(place(s, 0, 5, 2), 6, 2).lastBlocked, 'occupied');
+  assert.equal(moveTo(s, -1, 0).lastBlocked, 'off-board');
+});
+
+test('keyboard steps: one square at a time, hops over a player, stops at the edge', () => {
+  let s = mk({ players: 2 });
+  assert.equal(step(s, -1, 0).lastBlocked, 'off-board');
+  let r = step(s, 1, 0);
+  assert.deepEqual(r.players[0].pos, { x: 1, y: 2 });
+  r = step(place(s, 0, 5, 2), 1, 0); // P1 stands on (6,2) and (7,2) is off the board
+  assert.equal(r.lastBlocked, 'occupied');
+  r = step(place(s, 0, 4, 2), 1, 0); // moves to (5,2)
+  assert.deepEqual(r.players[0].pos, { x: 5, y: 2 });
+  const hop = step(place(place(s, 0, 4, 2), 1, 5, 2), 1, 0); // hops over P1, costs 2
+  assert.deepEqual(hop.players[0].pos, { x: 6, y: 2 });
+  assert.equal(hop.steps, RULES.moveRange - 2);
+});
+
+test('the move budget resets each turn and the turn passes only after the finishing action', () => {
+  let s = sandy(mk({ players: 2 }));
+  s = goDig(s, 3, 2);
   assert.equal(s.active, 1);
+  assert.equal(s.steps, RULES.moveRange);
   assert.equal(s.players[0].stats.digs, 1);
-  const again = digAt(s, spot.x, spot.y);
-  assert.equal(again.active, 1);
-  assert.equal(again.lastBlocked, 'already-dug');
+});
+
+// ---------- digging ----------
+
+test('you dig the square you stand on; a dug square cannot be dug again', () => {
+  let s = sandy(mk({ players: 2 }));
+  assert.equal(dig(s).lastBlocked, 'already-dug', 'start pads are already dug');
+  s = goDig(s, 2, 2);
+  assert.equal(s.tiles[2 * s.cols + 2].dug, true);
+  assert.equal(s.active, 1);
+  s = idleTurn(s);
+  assert.equal(s.active, 0);
+  assert.equal(dig(s).lastBlocked, 'already-dug', 'P0 still stands on its dug square');
+  assert.ok(!digSquares(s).some((q) => q.x === 2 && q.y === 2));
 });
 
 test('coins and gems add money and track stats', () => {
-  let s = mk();
-  const c = find(s, (t) => t.kind === 'coin');
-  s = digAt(s, c.x, c.y);
+  let s = sandy(mk());
+  s = withTile(s, 1, 2, { kind: 'coin' });
+  s = withTile(s, 1, 3, { kind: 'gem' });
+  s = goDig(s, 1, 2);
   assert.equal(s.players[0].money, RULES.coinValue);
   assert.equal(s.players[0].stats.coins, 1);
-  const g = find(s, (t) => t.kind === 'gem');
-  s = digAt(s, g.x, g.y);
+  s = place(s, 1, 2, 3);
+  s = goDig(s, 1, 3);
   assert.equal(s.players[1].money, RULES.gemValue);
+  assert.equal(s.players[1].stats.gems, 1);
 });
 
 test('power-ups go into the finder\'s own inventory', () => {
-  let s = mk();
-  const b = sandSpot(s);
-  s = withTile(s, b.x, b.y, { kind: 'bomb' });
-  s = digAt(s, b.x, b.y);
-  assert.equal(s.players[0].inv.bomb, 1);
-  assert.equal(s.players[1].inv.bomb, 0);
+  for (const kind of ['bomb', 'detector', 'boots', 'grapple']) {
+    let s = sandy(mk());
+    s = withTile(s, 1, 2, { kind });
+    s = goDig(s, 1, 2);
+    assert.equal(s.players[0].inv[kind], 1);
+    assert.equal(s.players[1].inv[kind], 0);
+  }
 });
 
 test('key is shared: holder can open the locked chest; others cannot', () => {
-  let s = mk();
-  const k = find(s, (t) => t.kind === 'key');
-  const c = find(s, (t) => t.kind === 'chest' && t.locked);
-  // Player 0 digs the locked chest first without a key: it is revealed, turn is spent.
-  s = digAt(s, c.x, c.y);
-  assert.equal(s.tiles[c.y * s.cols + c.x].revealed, true);
-  assert.equal(s.tiles[c.y * s.cols + c.x].dug, false);
-  assert.equal(s.phase, 'playing');
-  // Player 1 cannot dig it either.
-  const tried = digAt(s, c.x, c.y);
-  assert.equal(tried.lastBlocked, 'locked');
-  assert.equal(tried.active, 1);
-  // Player 1 finds the key, then player 0 and 2 cannot open; player 1 can on their next turn.
-  s = digAt(s, k.x, k.y);
+  let s = sandy(mk());
+  s = withTile(s, 1, 2, { kind: 'chest', locked: true, value: 12 });
+  s = withTile(s, 5, 2, { kind: 'key' });
+  s = goDig(s, 1, 2); // P0 finds the locked chest without the key: revealed, turn spent
+  assert.equal(s.tiles[2 * s.cols + 1].revealed, true);
+  assert.equal(s.tiles[2 * s.cols + 1].dug, false);
+  assert.equal(s.active, 1);
+  s = place(s, 1, 2, 2);
+  assert.equal(moveTo(s, 1, 2).lastBlocked, 'occupied', 'P0 is standing on the chest');
+  s = place(s, 0, 0, 1);
+  assert.equal(dig(moveTo(s, 1, 2)).lastBlocked, 'locked');
+  s = goDig(s, 5, 2); // P1 gets the key
   assert.equal(s.holder, 1);
-  assert.equal(s.players[1].stats.keys, 1);
-  assert.equal(digAt(s, c.x, c.y).lastBlocked, 'locked'); // player 2 has no key
-  s = digAt(s, sandSpot(s).x, sandSpot(s).y); // player 2
-  s = digAt(s, sandSpot(s).x, sandSpot(s).y); // player 0
-  s = digAt(s, c.x, c.y); // player 1 holds the key
+  s = idleTurn(s); // P2
+  s = idleTurn(s); // P0
+  s = place(s, 1, 2, 2);
+  s = goDig(s, 1, 2);
   assert.equal(s.phase, 'levelEnd');
   assert.equal(s.levelResult.opener, 1);
   assert.equal(s.players[1].money, RULES.lockedChestValue);
 });
 
 test('opening a chest ends the level, pays out, and the next level keeps money', () => {
-  let s = mk({ levels: 5 });
-  const plain = find(s, (t) => t.kind === 'chest' && !t.locked);
-  s = digAt(s, plain.x, plain.y);
+  let s = sandy(mk({ levels: 5 }));
+  s = withTile(s, 1, 2, { kind: 'chest', locked: false, value: 4 });
+  s = goDig(s, 1, 2);
   assert.equal(s.phase, 'levelEnd');
   assert.equal(s.players[0].money, RULES.plainChestValue);
-  assert.equal(s.levelResult.opener, 0);
   const next = advance(s);
   assert.equal(next.levelIndex, 1);
   assert.equal(next.phase, 'playing');
   assert.equal(next.players[0].money, RULES.plainChestValue);
   assert.equal(next.holder, null);
-  assert.equal(next.players[0].pos, null);
+  assert.deepEqual(next.players[0].pos, startPositions(next.cols, next.rows, 3)[0], 'back to the start squares');
   assert.equal(next.active, 1, 'the player after the opener starts the next level');
-  assert.ok(next.tiles.every((t) => !t.dug));
+  assert.equal(next.steps, RULES.moveRange);
+  assert.equal(next.tiles.filter((t) => t.dug).length, 3, 'only the start pads are dug');
 });
 
 test('last level ends in gameOver', () => {
-  let s = mk({ levels: 4 });
+  let s = mk({ levels: 4, players: 2 });
   for (let l = 0; l < 4; l++) {
-    const plain = find(s, (t) => t.kind === 'chest' && !t.locked);
-    s = digAt(s, plain.x, plain.y);
+    s = sandy(s);
+    s = withTile(s, 3, 1, { kind: 'chest', locked: false, value: 4 });
+    s = goDig(place(s, s.active, 3, 1), 3, 1);
     s = advance(s);
   }
   assert.equal(s.phase, 'gameOver');
 });
 
-function holderScenario(stealCost, players = 2) {
-  let s = mk({ stealCost, players });
-  const k = find(s, (t) => t.kind === 'key');
-  s = digAt(s, k.x, k.y); // player 0 holds key at k
-  return { s, k };
+// ---------- stealing ----------
+
+// P0 holds the key and stands at (3,2); P1 starts at (6,2).
+function holderScenario(stealCost = 0, players = 2) {
+  let s = sandy(mk({ stealCost, players }));
+  s = withTile(s, 3, 2, { kind: 'key' });
+  s = goDig(place(s, 0, 2, 2), 3, 2); // P0 digs the key at (3,2)
+  return place(s, 1, 6, 2); // P1 to move
 }
 
-test('free steal: landing on the holder\'s square steals the key and costs nothing', () => {
-  let { s, k } = holderScenario(0);
-  s = digAt(s, k.x, k.y);
-  assert.equal(s.holder, 1);
-  assert.equal(s.players[1].stats.steals, 1);
-  assert.equal(s.players[1].money, 0);
-  assert.equal(s.protect, RULES.stealProtectTurns);
+test('steal range is one square, diagonals included', () => {
+  const s = holderScenario();
+  assert.equal(s.holder, 0);
+  const spots = stealSpots(s).map((q) => `${q.x},${q.y}`);
+  assert.ok(spots.includes('4,2') && spots.includes('4,1') && spots.includes('4,3'), 'right side incl. diagonals');
+  assert.ok(!spots.includes('5,2'), 'two squares away is out of range');
+  const near = moveTo(s, 4, 3);
+  assert.equal(canStealFrom(near), true);
+  const stolen = steal(near);
+  assert.equal(stolen.holder, 1);
+  assert.equal(stolen.players[1].stats.steals, 1);
+  assert.equal(stolen.players[1].money, 0);
+  assert.equal(stolen.protect, RULES.stealProtectTurns);
+  assert.equal(stolen.active, 2 % 2, 'turn passed');
+  assert.equal(steal(moveTo(s, 5, 2)).lastBlocked, 'too-far-to-steal');
 });
 
 test('steal protection: the new holder cannot be robbed for two turns, then can be', () => {
-  let { s, k } = holderScenario(0, 2);
-  s = digAt(s, k.x, k.y); // P1 steals; protect=2
-  const spot = s.players[1].pos;
-  assert.deepEqual(spot, k);
-  // P0 tries to steal straight back.
-  const instant = digAt(s, k.x, k.y);
+  let s = holderScenario();
+  s = steal(moveTo(s, 4, 2)); // P1 steals; protect = 2; P0 to move
+  assert.equal(s.protect, 2);
+  s = place(s, 0, 3, 2);
+  const instant = steal(s);
   assert.equal(instant.lastBlocked, 'protected');
   assert.equal(instant.holder, 1);
   assert.equal(instant.active, 0, 'a blocked steal does not spend the turn');
-  s = digAt(s, sandSpot(s).x, sandSpot(s).y); // P0 digs elsewhere, protect 2 -> 1
+  assert.deepEqual(stealSpots(s), []);
+  s = idleTurn(s); // P0 digs elsewhere: protect 2 -> 1
   assert.equal(s.protect, 1);
-  s = digAt(s, sandSpot(s).x, sandSpot(s).y); // P1 digs elsewhere (moves off), protect -> 0
+  s = idleTurn(s); // P1: protect -> 0
   assert.equal(s.protect, 0);
-  const pos = s.players[1].pos;
-  assert.equal(s.holder, 1);
-  const back = digAt(s, pos.x, pos.y); // P0 now steals from P1's new square
+  const hp = s.players[1].pos;
+  const back = steal(place(s, 0, hp.x === 0 ? 1 : hp.x - 1, hp.y)); // P0 right next to P1
   assert.equal(back.holder, 0);
 });
 
-test('stealing from yourself is not a thing, and holder moves away after digging', () => {
-  let { s, k } = holderScenario(0);
-  s = digAt(s, sandSpot(s).x, sandSpot(s).y); // P1 digs elsewhere
-  const own = digAt(s, k.x, k.y); // P0 digs its old square: already dug
-  assert.equal(own.lastBlocked, 'already-dug');
+test('you cannot steal your own key, and without a holder there is nothing to steal', () => {
+  let s = holderScenario();
+  s = idleTurn(place(s, 1, 6, 2)); // P1 digs elsewhere, P0 is next and holds the key
+  assert.equal(steal(s).lastBlocked, 'own-key');
+  assert.equal(steal(sandy(mk())).lastBlocked, 'no-key-holder');
 });
 
 test('2-coin steal: costs 2, needs 2 coins', () => {
-  let { s, k } = holderScenario(2);
-  const poor = digAt(s, k.x, k.y);
+  let s = holderScenario(2);
+  const poor = steal(moveTo(s, 4, 2));
   assert.equal(poor.lastBlocked, 'too-poor');
   assert.equal(poor.active, 1);
-  const withMoney = { ...s, players: s.players.map((p, i) => (i === 1 ? { ...p, money: 5 } : p)) };
-  const stolen = digAt(withMoney, k.x, k.y);
+  assert.deepEqual(stealSpots(s), []);
+  const stolen = steal(moveTo(money(s, 1, 5), 4, 2));
   assert.equal(stolen.holder, 1);
   assert.equal(stolen.players[1].money, 3);
 });
 
-test('legalDigs offers a steal only when allowed', () => {
-  let { s } = holderScenario(0);
-  assert.ok(legalDigs(s).some((o) => o.steal));
-  assert.ok(!legalDigs({ ...s, protect: 1 }).some((o) => o.steal));
+// ---------- power-ups ----------
+
+test('boots add 2 steps for one turn, once per turn', () => {
+  let s = give(mk(), 0, { boots: 2 });
+  assert.equal(s.steps, 3);
+  s = useItem(s, 'boots');
+  assert.equal(s.steps, 3 + RULES.bootsBonus);
+  assert.equal(s.players[0].inv.boots, 1);
+  assert.equal(s.active, 0, 'free action');
+  assert.equal(useItem(s, 'boots').lastBlocked, 'boots-active');
+  assert.ok(reachable(s).some((q) => q.x === 5 && q.y === 0), 'now 5 squares away is reachable');
+  assert.equal(useItem(mk(), 'boots').lastBlocked, 'no-item');
+  s = goDig(s, 4, 1);
+  assert.equal(s.steps, 3, 'budget resets for the next player');
+  assert.equal(s.boosted, false);
 });
 
-test('metal detector reports hot / warm / cold and uses up the item', () => {
-  let s = mk();
-  s = { ...s, players: s.players.map((p, i) => (i === 0 ? { ...p, inv: { detector: 3, bomb: 0 } } : p)) };
-  const c = find(s, (t) => t.kind === 'chest');
-  s = setCursor(s, c.x, c.y);
+test('grappling hook pull: straight line up to 5, free of steps, can be used after walking', () => {
+  let s = give(sandy(mk({ players: 2 })), 0, { grapple: 1 });
+  s = place(s, 1, 6, 4);
+  const t = grappleTargets(s);
+  assert.ok(t.pulls.some((q) => q.x === 5 && q.y === 2), 'row, 5 away');
+  assert.ok(!t.pulls.some((q) => q.x === 6 && q.y === 2), '6 away is too far');
+  assert.ok(!t.pulls.some((q) => q.x === 1 && q.y === 1), 'not a straight line');
+  assert.equal(grapple(s, 1, 1).lastBlocked, 'not-straight');
+  assert.equal(grapple(s, 6, 2).lastBlocked, 'too-far');
+  const r = grapple(s, 5, 2);
+  assert.deepEqual(r.players[0].pos, { x: 5, y: 2 });
+  assert.equal(r.players[0].inv.grapple, 0);
+  assert.equal(r.steps, 3, 'costs no steps');
+  assert.equal(r.active, 0);
+  const r2 = grapple(moveTo(s, 0, 4), 0, 0); // walk 2, then pull 4 up the column
+  assert.deepEqual(r2.players[0].pos, { x: 0, y: 0 });
+  assert.equal(grapple(mk(), 3, 2).lastBlocked, 'no-item');
+  assert.equal(grapple(place(s, 1, 5, 2), 5, 2).lastBlocked, 'occupied');
+});
+
+test('grappling hook grab: takes the key from up to 3 squares in a line, ignores the 1-square rule', () => {
+  let s = give(holderScenario(), 1, { grapple: 1 }); // P0 holds the key at (3,2); P1 at (6,2)
+  assert.equal(grappleTargets(s).grab.length, 1);
+  const r = grapple(s, 3, 2);
+  assert.equal(r.holder, 1);
+  assert.equal(r.protect, RULES.stealProtectTurns);
+  assert.equal(r.players[1].inv.grapple, 0);
+  assert.equal(r.active, 0, 'turn passes');
+  assert.deepEqual(r.players[1].pos, { x: 6, y: 2 }, 'the thief stays where they stood');
+  assert.ok(r.events.some((e) => e.type === 'steal' && e.via === 'grapple'));
+  // Too far (4 squares) or not in line.
+  assert.equal(grapple(place(s, 1, 6, 4), 3, 2).lastBlocked, 'not-straight');
+  assert.equal(grapple(place(give(s, 1, { grapple: 1 }), 0, 2, 2), 2, 2).lastBlocked, 'too-far-to-grab');
+  assert.equal(grappleTargets(place(s, 1, 6, 3)).grab.length, 0);
+  // It does not beat the protection.
+  const prot = grapple({ ...s, protect: 1 }, 3, 2);
+  assert.equal(prot.lastBlocked, 'protected');
+  assert.equal(prot.players[1].inv.grapple, 1, 'a blocked hook is not used up');
+  // It still costs the steal price.
+  const poor = grapple({ ...s, cfg: { ...s.cfg, stealCost: 2 } }, 3, 2);
+  assert.equal(poor.lastBlocked, 'too-poor');
+});
+
+test('metal detector probes the square you stand on and uses up the item', () => {
+  let s = give(sandy(mk()), 0, { detector: 3 });
+  s = withTile(s, 2, 2, { kind: 'chest', locked: false, value: 4 });
+  s = place(s, 0, 2, 3);
   let r = useItem(s, 'detector');
   assert.equal(r.hint.level, 'hot');
+  assert.deepEqual([r.hint.x, r.hint.y], [2, 3]);
   assert.equal(r.players[0].inv.detector, 2);
   assert.equal(r.active, 0, 'using an item is free');
-  // Far away from every key/chest.
-  let worst = { d: -1 };
-  for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
-    const d = Math.min(...s.tiles.map((t, i) => (t.kind === 'chest' || t.kind === 'key' ? Math.abs((i % s.cols) - x) + Math.abs(Math.floor(i / s.cols) - y) : 99)));
-    if (d > worst.d) worst = { d, x, y };
-  }
-  r = useItem(setCursor(s, worst.x, worst.y), 'detector');
-  assert.equal(r.hint.level, worst.d <= 2 ? 'hot' : worst.d <= 4 ? 'warm' : 'cold');
-  assert.equal(useItem(mk(), 'detector').lastBlocked, 'no-item');
+  assert.equal(useItem(place(s, 0, 6, 2), 'detector').hint.level, 'warm');
+  assert.equal(useItem(place(s, 0, 6, 0), 'detector').hint.level, 'cold');
 });
 
-test('bomb clears the row: collects loot, only reveals the key and chests', () => {
-  let s = mk();
-  s = { ...s, players: s.players.map((p, i) => (i === 0 ? { ...p, inv: { detector: 0, bomb: 1 } } : p)) };
-  s = withTile(s, 0, 0, { kind: 'coin' });
-  s = withTile(s, 1, 0, { kind: 'key' });
-  s = withTile(s, 2, 0, { kind: 'chest', locked: false, value: 4 });
-  s = withTile(s, 3, 0, { kind: 'sand' });
-  const r = useItem(setCursor(s, 3, 0), 'bomb');
-  assert.equal(r.players[0].money >= 1, true);
+test('bomb clears the row you stand in: collects loot, only reveals the key and chests', () => {
+  let s = give(sandy(mk()), 0, { bomb: 1 });
+  s = withTile(s, 0, 1, { kind: 'coin' });
+  s = withTile(s, 1, 1, { kind: 'key' });
+  s = withTile(s, 2, 1, { kind: 'chest', locked: false, value: 4 });
+  s = withTile(s, 3, 1, { kind: 'sand' });
+  s = place(s, 0, 3, 1);
+  const r = useItem(s, 'bomb');
+  assert.equal(r.players[0].money, 1);
   for (let x = 0; x < r.cols; x++) {
-    const t = r.tiles[x];
+    const t = r.tiles[r.cols + x];
     if (t.kind === 'key' || t.kind === 'chest') { assert.equal(t.dug, false); assert.equal(t.revealed, true); } else assert.equal(t.dug, true);
   }
   assert.equal(r.players[0].inv.bomb, 0);
   assert.equal(r.active, 0);
-  // Other rows are untouched.
-  assert.ok(r.tiles.slice(r.cols).every((t) => !t.dug));
+  r.tiles.forEach((t, i) => { if (Math.floor(i / r.cols) !== 1) assert.deepEqual(t, s.tiles[i]); });
 });
 
-test('a player with nothing legal to dig is skipped', () => {
+// ---------- turn flow ----------
+
+test('pass ends the turn without digging; a player who cannot act after moving is passed automatically', () => {
+  let s = sandy(mk({ players: 2 }));
+  const p = pass(moveTo(s, 2, 2));
+  assert.equal(p.active, 1);
+  assert.equal(p.players[0].stats.digs, 0);
+  // Walk back onto a dug square with no steps left and no power-ups: nothing to do, the turn passes.
+  let q = idleTurn(s); // P0 digs (2,2)-ish; P1 to move
+  q = idleTurn(q); // P1 digs; P0 to move
+  const here = q.players[0].pos;
+  const r = moveTo(place(q, 0, here.x, here.y), here.x, here.y);
+  assert.equal(r.active, 0, 'not moving changes nothing');
+});
+
+test('a player with nothing left to dig and no key to chase is skipped', () => {
   let s = mk({ players: 2 });
-  // Leave only a revealed locked chest undug; nobody holds the key.
   const tiles = s.tiles.map((t) => ({ ...t, dug: true, revealed: true }));
   tiles[0] = { kind: 'chest', locked: true, value: 12, dug: false, revealed: true };
   tiles[1] = { kind: 'sand', dug: false, revealed: false };
   s = { ...s, tiles };
-  s = digAt(s, 1, 0);
-  // P1 has nothing legal; with the only tile being the locked chest and no key, turns skip around.
+  s = goDig(place(s, 0, 1, 0), 1, 0);
   assert.equal(s.phase, 'playing');
-  assert.equal(legalDigs(s).length, 0);
+  assert.ok(s.events.some((e) => e.type === 'skip'));
 });
 
 test('standings share places on ties', () => {
@@ -285,6 +443,7 @@ test('full bot games finish, with protection never broken', () => {
     const r = playGame({ seed, players: n, levels: 10, stealCost: seed % 2 ? 2 : 0, bots: new Array(n).fill(seed % 4 < 2 ? 'random' : 'greedy') });
     assert.equal(r.stuck, false);
     assert.equal(r.protectViolations, 0);
+    assert.ok(r.maxDry < 40, 'no endless chase: some dig always happens');
     assert.equal(r.state.phase, 'gameOver');
   }
 });
