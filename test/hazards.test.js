@@ -32,7 +32,7 @@ test('generated hazards never cover starts, the key or chests, and every open sq
       // Every square you may stand on can be reached by walking turn after turn (from any start).
       const g = { cols, rows, terrain, tiles, players: [], phase: 'playing' };
       for (const from of starts) {
-        const d = turnDistance(g, { x: from % cols, y: Math.floor(from / cols) });
+        const d = turnDistance(g, { x: from % cols, y: Math.floor(from / cols) }, { from: true });
         terrain.forEach((k, i) => { if (canStandOn(g, i % cols, Math.floor(i / cols))) assert.ok(d.has(i), `square ${i} unreachable (seed ${seed}, ${n}p, level ${level})`); });
       }
     }

@@ -55,7 +55,7 @@ function auditLevels(seeds = 400) {
       const starts = startPositions(cols, rows, players);
       let ok = true;
       for (const st of starts) {
-        const d = turnDistance(g, st);
+        const d = turnDistance(g, st, { from: true });
         terrain.forEach((k, i) => { if (canStandOn(g, i % cols, Math.floor(i / cols)) && !d.has(i)) ok = false; });
       }
       terrain.forEach((k, i) => { if (k && k !== 'mud' && tiles[i].kind !== 'sand') ok = false; });

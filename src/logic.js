@@ -269,24 +269,35 @@ export function walkDistance(s, target) {
   return d;
 }
 
-// How many whole turns (of `moveRange` steps) it takes to get from every square to `target`,
+// How many whole turns (of `moveRange` steps) it takes to get between squares,
 // stopping only on squares you may stand on. For bots, so they plan around holes, rocks and mud.
 const stopGraphs = new WeakMap();
-export function turnDistance(s, target) {
+function stopGraph(s) {
   let g = s.terrain ? stopGraphs.get(s.terrain) : null;
-  if (!g) {
-    g = new Map();
-    for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
-      if (!canStandOn(s, x, y)) continue;
-      const out = [];
-      for (const [i, { cost }] of routes(s, { x, y }, RULES.moveRange)) {
-        const tx = i % s.cols, ty = (i - tx) / s.cols;
-        if (cost > 0 && canStandOn(s, tx, ty)) out.push(i);
-      }
-      g.set(idx(s, x, y), out);
+  if (g) return g;
+  const out = new Map();
+  for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
+    if (!canStandOn(s, x, y)) continue;
+    const list = [];
+    for (const [i, { cost }] of routes(s, { x, y }, RULES.moveRange)) {
+      const tx = i % s.cols, ty = (i - tx) / s.cols;
+      if (cost > 0 && canStandOn(s, tx, ty)) list.push(i);
     }
-    if (s.terrain) stopGraphs.set(s.terrain, g);
+    out.set(idx(s, x, y), list);
   }
+  // Walking INTO mud costs more than walking out of it, so the arrows are not symmetric: keep
+  // both directions ("where can I get to in one turn" and "who can get to me in one turn").
+  const into = new Map([...out.keys()].map((k) => [k, []]));
+  for (const [u, outs] of out) for (const v of outs) into.get(v).push(u);
+  g = { out, into };
+  if (s.terrain) stopGraphs.set(s.terrain, g);
+  return g;
+}
+
+// Turns needed to walk TO `target` from every square (default), or FROM `target` to every square
+// with `{ from: true }`. Squares you cannot get to are missing from the result.
+export function turnDistance(s, target, opts = {}) {
+  const g = opts.from ? stopGraph(s).out : stopGraph(s).into;
   const d = new Map([[idx(s, target.x, target.y), 0]]);
   const q = [idx(s, target.x, target.y)];
   while (q.length) {

@@ -66,6 +66,17 @@ function randomTurn(s, rng) {
       if (turnOver(cur, me)) return cur;
     }
   }
+  // A key holder who stands on the found chest opens it (a child would). And now and then
+  // they wander over to it: the chest needs a still turn, so they must arrive first.
+  if (cur.holder === me) {
+    const chest = [];
+    for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) if (visibleKind(cur.tiles[y * cur.cols + x]) === 'lockedChest') chest.push({ x, y });
+    if (chest.length) {
+      const here = cur.players[me].pos;
+      if (chest[0].x === here.x && chest[0].y === here.y && canDigHere(cur)) return dig(cur);
+      if (rng.next() < 0.4) return approach(cur, chest[0]);
+    }
+  }
   const digs = digSquares(cur);
   const spots = stealSpots(cur);
   const n = digs.length + (spots.length ? 1 : 0);
@@ -173,7 +184,7 @@ function greedyTurn(s, rng) {
     // Nothing to dig in reach: walk toward the nearest square we could dig.
     let near = null;
     const here = cur.players[me].pos;
-    const wdHere = walkDistance(cur, here), tdHere = turnDistance(cur, here);
+    const wdHere = walkDistance(cur, here), tdHere = turnDistance(cur, here, { from: true });
     for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) {
       if (!canDigTile(cur, x, y)) continue;
       const d = (tdHere.get(y * cur.cols + x) ?? 99) * 100 + (wdHere.get(y * cur.cols + x) ?? 99);
