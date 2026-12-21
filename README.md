@@ -2,6 +2,42 @@
 
 A digging game for a 6-year-old and a grown-up, one keyboard, 2 to 4 players. Take turns digging for coins, gems, power-ups, a shared key and treasure chests. Drop through grass, dirt, stone, ore mines and surprise biomes down to a finale, then collect trophies.
 
+## How to play
+1. **Pick your players.** 2 to 4 players share one keyboard (or mouse). Choose a name and an animal, how many levels, and whether stealing the key is free.
+2. **Move, then dig.** On your turn, walk up to 2 squares to a bright square, then dig the square you stand on. Every square hides something: a coin, a gem, a power-up, the shared key, a treasure chest, or just sand.
+3. **Find the key, open the chest.** One player holds the key at a time and other players can steal it by standing next to them. Carry it to the locked chest and dig the chest on a still turn to open it.
+4. **Drop to the next level.** Opening the locked chest sends everyone down to a new biome, from grass to dirt, stone, ore mines, surprise biomes and a finale.
+5. **Win trophies.** The player with the most coins at the end wins, and everyone collects fun trophies.
+
+## Screenshots
+
+### Set up a game
+![The menu: choose 2 to 4 players, animals, number of levels and the key-stealing rule](docs/screenshots/menu.png)
+
+### The board
+Bright squares show where you can walk, and the number is the steps it costs. Grey rocks block the way, mud costs 2 steps, and holes can be crossed but not stopped on. Nothing hurts and nobody loses coins.
+
+![Level 1 board with bright move squares plus rocks, mud and holes](docs/screenshots/board.png)
+
+### Dig and find out
+A dig builds up a little suspense...
+
+![A player digging, with dirt flying](docs/screenshots/dig-suspense.png)
+
+...and then reveals what was hiding underground.
+
+![A coin revealed after a dig](docs/screenshots/dig-reveal.png)
+
+### Dig down to the next level
+Opening the chest drops everyone to a new biome, 10 meters deeper.
+
+![The descent animation announcing Level 2, Dirt Tunnels](docs/screenshots/descent.png)
+
+### The award screen
+At the end, the player with the most coins wins, and everyone gets trophies like Coin Collector, Gem Hunter and Key Master.
+
+![The award screen with trophies and stats for each player](docs/screenshots/award.png)
+
 ## Play
 **Play now: https://githubacct54385.github.io/the-big-dig/**
 
