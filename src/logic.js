@@ -645,8 +645,8 @@ export function grapple(s, x, y) {
   return maybeAutoEnd(ns);
 }
 
-const HOT = 2;
-const WARM = 4;
+export const HOT = 2;
+export const WARM = 4;
 
 // Distance from (x, y) to the nearest hidden treasure (key or chest).
 export function nearestTreasureDistance(s, x, y) {

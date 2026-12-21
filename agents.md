@@ -41,6 +41,10 @@ The Big Dig is a browser game for a 6-year-old and a parent on one keyboard. Pla
 - The board lights the squares you can reach (with their step cost) and dims the rest, shows a footstep path under the mouse, and shows the key holder's steal zone (red, blue when protected) with STEAL! on squares you can steal from. The bottom bar says what to do next. Power-up keys are shown on the cards and as a "Press B to use your Bomb!" prompt, not in the corner legend.
 - Mouse and keyboard never need to be mixed up in a turn, but both work in the same turn.
 
+## How to play help
+- Pages and first-time tips are data in `src/help.js` (pure, numbers come from `RULES`, tested in `test/help.test.js`); drawing is in `src/helpdraw.js`. When you add a power-up, hazard or rule, add a row or page there and a tip in `TIPS`.
+- Opened from the menu (HOW TO PLAY button) or in a game (H, ?, or the HELP button). While open, `help` in `main.js` swallows all input and the game and its clock are frozen. The first time a power-up is dug up in a page load, a tip card shows once.
+
 ## CI/CD
 - `.github/workflows/ci.yml` runs checks and tests on every pull request and push to `main`.
 - `.github/workflows/deploy.yml` deploys to GitHub Pages only on pushes to `main`, and only after CI passes. In the repo settings, set Pages source to "GitHub Actions".

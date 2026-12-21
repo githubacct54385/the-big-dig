@@ -15,7 +15,8 @@ export const PLAYER_SHAPES = ['circle', 'square', 'triangle', 'diamond'];
 
 // Clickable buttons (canvas coordinates). main.js uses the same rectangles for mouse clicks.
 export const BTN = {
-  menu: { x: 12, y: 664, w: 150, h: 44, label: 'MENU' },
+  menu: { x: 12, y: 664, w: 100, h: 44, label: 'MENU' },
+  help: { x: 118, y: 664, w: 108, h: 44, label: '? HELP' },
   quitYes: { x: 340, y: 430, w: 280, h: 70, label: 'Back to menu' },
   quitNo: { x: 660, y: 430, w: 280, h: 70, label: 'Keep playing' },
   awardMenu: { x: 490, y: 650, w: 300, h: 56, label: 'Back to menu' },
@@ -739,9 +740,10 @@ function drawFx(ctx, s, ui) {
 }
 
 function drawHelp(ctx, s, ui) {
-  const lines = ['Click or arrows: move', 'Space: dig', 'M: music  N: sounds'];
+  const lines = ['H: how to play', 'M: music', 'N: sounds'];
   drawButton(ctx, BTN.menu, ui, { fill: '#e8e8f8', size: 22 });
-  lines.forEach((l, i) => text(ctx, l, 174, 664 + i * 19, { size: 13, weight: 600, color: '#fff', stroke: 'rgba(0,0,0,0.6)' }));
+  drawButton(ctx, BTN.help, ui, { fill: '#ffe14a', size: 22 });
+  lines.forEach((l, i) => text(ctx, l, 236, 672 + i * 17, { size: 13, weight: 600, color: '#fff', stroke: 'rgba(0,0,0,0.6)' }));
 }
 
 // The bottom bar: what to do now, plus the big buttons for finishing the turn.
@@ -943,4 +945,4 @@ export function drawAward(ctx, s, awards, ui) {
   drawButton(ctx, BTN.awardMenu, ui, { size: 24, sub: 'or press ENTER' });
 }
 
-export { AVATARS, BOARD, PLAYER_COLORS, RULES };
+export { AVATARS, BOARD, PLAYER_COLORS, RULES, rr, text, fit, drawTerrain, drawMarker, drawBackground, drawButton };
