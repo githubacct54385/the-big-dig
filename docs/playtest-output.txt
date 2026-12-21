@@ -1,17 +1,21 @@
-Bot playtests: 10000 games per row, 10 levels, move 3, steal range 1
+Bot playtests: 10000 games per row, 10 levels, move 2, steal range 1, hazards on
+
+Level audit: 12000 levels, 101200 hazard squares, 0 levels with an unreachable square or buried treasure.
 
 players steal  bots           1st-win  expected  seat win rates          steals  turns  coins   stuck  chases  max-dry  protect-breaks  PASS
-2      0      random/random    50.1%     50.0%  50.1% 49.9%              2.94    149    163      0       0       10              0  yes
-2      2      random/random    50.3%     50.0%  50.3% 49.7%              2.89    149    157      0       0       10              0  yes
-3      0      random/random/random   33.3%     33.3%  33.3% 32.3% 34.4%        3.75    150    157      0       0       10              0  yes
-3      2      random/random/random   33.5%     33.3%  33.5% 31.9% 34.6%        3.63    150    150      0       0        9              0  yes
-4      0      random/random/random/random   26.0%     25.0%  26.0% 25.2% 24.5% 24.3%   5.38    223    231      0       0       15              0  yes
-4      2      random/random/random/random   25.5%     25.0%  25.5% 25.5% 25.1% 23.9%   5.22    222    220      0       0       18              0  yes
+2      0      random/random    50.0%     50.0%  50.0% 50.0%              3.38    135    137      0       0       24              0  yes
+2      2      random/random    49.7%     50.0%  49.7% 50.3%              3.30    134    130      0       0       24              0  yes
+3      0      random/random/random   34.2%     33.3%  34.2% 33.1% 32.8%        3.92    135    130      0       0       22              0  yes
+3      2      random/random/random   34.1%     33.3%  34.1% 33.3% 32.6%        3.76    135    122      0       0       22              0  yes
+4      0      random/random/random/random   25.7%     25.0%  25.7% 25.6% 24.6% 24.1%   4.36    208    198      0       0       27              0  yes
+4      2      random/random/random/random   25.5%     25.0%  25.5% 25.9% 24.3% 24.3%   4.24    208    189      0       0       24              0  yes
 
 Skill check (greedy bot in seat 0 vs random bots; all-greedy columns show fairness, chases and power-up use):
-2p steal=0: greedy wins 91.6% vs fair share 50.0%; all-greedy seat-0 50.3%, worst seat gap 0.3%; steals 7.72/game; hooks 1.49, boots 1.61; stuck 0; chases 0 (max dry 8); breaks 0
-2p steal=2: greedy wins 87.1% vs fair share 50.0%; all-greedy seat-0 52.0%, worst seat gap 2.0%; steals 2.66/game; hooks 1.47, boots 1.18; stuck 0; chases 0 (max dry 9); breaks 0
-3p steal=0: greedy wins 81.4% vs fair share 33.3%; all-greedy seat-0 34.2%, worst seat gap 1.3%; steals 7.85/game; hooks 1.16, boots 1.46; stuck 0; chases 0 (max dry 10); breaks 0
-3p steal=2: greedy wins 77.5% vs fair share 33.3%; all-greedy seat-0 35.1%, worst seat gap 1.8%; steals 3.17/game; hooks 1.17, boots 1.13; stuck 0; chases 0 (max dry 8); breaks 0
-4p steal=0: greedy wins 71.2% vs fair share 25.0%; all-greedy seat-0 26.6%, worst seat gap 1.6%; steals 18.87/game; hooks 1.99, boots 3.08; stuck 0; chases 0 (max dry 21); breaks 0
-4p steal=2: greedy wins 66.4% vs fair share 25.0%; all-greedy seat-0 28.4%, worst seat gap 3.4%; steals 11.28/game; hooks 1.97, boots 2.27; stuck 0; chases 0 (max dry 23); breaks 0
+2p steal=0: greedy wins 80.0% vs fair share 50.0%; all-greedy seat-0 51.1%, worst seat gap 1.1%; steals 5.83/game; hooks 1.32, boots 2.14; stuck 0; chases 0 (max dry 15); breaks 0
+2p steal=2: greedy wins 80.5% vs fair share 50.0%; all-greedy seat-0 52.8%, worst seat gap 2.8%; steals 3.30/game; hooks 1.33, boots 1.67; stuck 0; chases 0 (max dry 18); breaks 0
+3p steal=0: greedy wins 54.1% vs fair share 33.3%; all-greedy seat-0 34.6%, worst seat gap 1.8%; steals 6.21/game; hooks 1.11, boots 2.01; stuck 0; chases 0 (max dry 17); breaks 0
+3p steal=2: greedy wins 54.8% vs fair share 33.3%; all-greedy seat-0 33.8%, worst seat gap 0.6%; steals 3.80/game; hooks 1.09, boots 1.60; stuck 0; chases 0 (max dry 13); breaks 0
+4p steal=0: greedy wins 49.4% vs fair share 25.0%; all-greedy seat-0 26.9%, worst seat gap 3.3%; steals 6.61/game; hooks 1.92, boots 2.98; stuck 0; chases 0 (max dry 19); breaks 0
+4p steal=2: greedy wins 47.7% vs fair share 25.0%; all-greedy seat-0 25.9%, worst seat gap 1.6%; steals 4.21/game; hooks 1.93, boots 2.37; stuck 0; chases 0 (max dry 20); breaks 0
+
+Playtest passed.

@@ -102,11 +102,17 @@ function startGame() {
   for (let i = 0; i < settings.count; i++) players.push({ name: settings.names[i].trim() || `Player ${i + 1}`, avatar: settings.avatars[i] });
   game = createGame({ seed, players, levels: settings.levels, stealCost: settings.stealCost });
   awards = null;
-  ui = { t: 0, banner: null, toast: null, particles: [], confirmQuit: false, anim: null, descent: null, found: null, fx: [], shake: null, hover: null, hoverTile: null, aim: null, walk: null, lastMoveClick: -1, money: game.players.map((p) => p.money), moneyPop: {}, lastTick: 0 };
+  ui = { t: 0, banner: null, toast: null, particles: [], confirmQuit: false, anim: null, descent: null, found: null, fx: [], shake: null, hover: null, hoverTile: null, aim: null, boots: false, walk: null, lastMoveClick: -1, money: game.players.map((p) => p.money), moneyPop: {}, lastTick: 0 };
   screen = 'game';
   menu.hidden = true; canvas.hidden = false;
   audio.playMusic(game.ladder[0]);
   onEvents([{ type: 'turn', player: game.active }]);
+  hazardTip();
+}
+
+// One short reminder of the board hazards when a level starts.
+function hazardTip() {
+  if (game.terrain && game.terrain.some(Boolean)) toast('Hazards: ROCKS block the way (bombs smash them), MUD costs 2 steps, HOLES can be crossed but not stopped on.', 5);
 }
 
 function toMenu() {
@@ -122,6 +128,8 @@ const BLOCKED = {
   occupied: 'Somebody is standing there.', 'off-board': 'That is the edge of the board.', 'too-far-to-steal': 'Get right next to the key holder first.',
   'no-key-holder': 'Nobody has the key yet.', 'own-key': 'You already have the key!', 'boots-active': 'Your boots are already on!',
   'not-straight': 'The hook needs a straight line.', 'too-far-to-grab': 'Too far to grab! (3 squares at most)',
+  'chest-needs-rest': 'You moved this turn. Dig the chest next turn!',
+  rock: 'A boulder is in the way! A bomb can break it.', hole: 'You cannot stop on a sinkhole. Walk across it!',
 };
 const COLORS = { coin: '#ffd23f', gem: '#42e8ff', key: '#ffd23f', sand: '#d9c08a' };
 const motion = () => (settings.reduceMotion ? 0 : 1);
@@ -153,10 +161,11 @@ function onEvents(events) {
     const pt = (e.x !== undefined && e.y !== undefined && game.tiles) ? tileRect(game, e.x, e.y) : null;
     const cx = pt ? pt.x + pt.w / 2 : 0, cy = pt ? pt.y + pt.h / 2 : 0;
     switch (e.type) {
-      case 'turn': audio.sfx('chime'); ui.banner = { player: e.player, until: ui.t + 2 }; ui.aim = null; ui.walk = null; break;
+      case 'turn': audio.sfx('chime'); ui.banner = { player: e.player, until: ui.t + 2 }; ui.aim = null; ui.boots = false; ui.walk = null; break;
       case 'dig': break;
       case 'move': {
         audio.sfx('step');
+        if (e.boots) { audio.sfx('boots'); ui.boots = false; toast(`${p} put on the speed boots!`, 2.5); }
         ui.walk = { player: e.player, points: [e.from, ...e.path], t0: ui.t, dur: motion() ? 0.17 * e.cost + 0.05 : 0.02 };
         break;
       }
@@ -187,7 +196,8 @@ function onEvents(events) {
       case 'bomb':
         audio.sfx('bomb');
         if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
-        toast(`${p} bombed a whole row!`); break;
+        toast(e.rocks ? `${p} bombed a row and smashed ${e.rocks === 1 ? 'a boulder' : e.rocks + ' boulders'}!` : `${p} bombed a whole row!`); break;
+      case 'rock-break': burst(cx, cy, '#8d93a0', 12); break;
       case 'detector': {
         audio.sfx('detector', e.level);
         const c = game.hint ?? game.players[e.player].pos, col = e.level === 'hot' ? '#ff4d3a' : e.level === 'warm' ? '#ff9f1c' : '#4db8ff';
@@ -195,7 +205,7 @@ function onEvents(events) {
         toast(`Metal detector says: ${e.level.toUpperCase()}!`, 4); break;
       }
       case 'chest': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 30); if (motion()) ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 8 }; ui.moneyPop[e.player] = ui.t; showFound(e); break;
-      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); break;
+      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); hazardTip(); break;
       case 'skip': toast('No digs left for a player: skipping the turn.'); break;
       case 'blocked': audio.sfx('blocked'); toast(BLOCKED[e.reason] ?? 'Not allowed.'); break;
       default: break;
@@ -280,15 +290,24 @@ window.addEventListener('keydown', (e) => {
     if (ui.aim === 'grapple') {
       const tg = grappleDirection(game, dx, dy);
       if (tg) { ui.aim = null; apply(grapple(game, tg.x, tg.y)); } else toast('The hook cannot go that way.');
-    } else apply(step(game, dx, dy));
+    } else apply(step(game, dx, dy, { boots: ui.boots }));
   } else if ((k === ' ' || k === 'Enter') && !e.repeat) apply(dig(game));
   else if (k === 't' && !e.repeat) apply(steal(game));
   else if (k === 'p' && !e.repeat) apply(pass(game));
   else if (k === 'd' && !e.repeat) apply(useItem(game, 'detector'));
   else if (k === 'b' && !e.repeat) apply(useItem(game, 'bomb'));
-  else if (k === 's' && !e.repeat) apply(useItem(game, 'boots'));
+  else if (k === 's' && !e.repeat) toggleBoots();
   else if (k === 'g' && !e.repeat) toggleAim();
 });
+
+// Boots: press S (or click the boots) to light up the squares they add; press again to turn
+// the preview off. The boots are only used up when you actually walk to one of those squares.
+function toggleBoots() {
+  if (game.players[game.active].inv.boots < 1) { apply(useItem(game, 'boots')); return; }
+  if (game.boosted) { toast('Your boots are already on!'); return; }
+  ui.boots = !ui.boots;
+  toast(ui.boots ? 'Boots preview: orange squares are only for boots. Press S to cancel.' : 'Boots saved for later.', 3);
+}
 
 // Hook aiming: press G (or click the Hook) once to aim, then pick a lit square or an arrow key.
 function toggleAim() {
@@ -368,6 +387,7 @@ canvas.addEventListener('click', (e) => {
     else if (b === BTN.steal) apply(steal(game));
     else if (b === BTN.skip) apply(pass(game));
     else if (b.item === 'grapple') toggleAim();
+    else if (b.item === 'boots') toggleBoots();
     else if (b.item) apply(useItem(game, b.item));
     return;
   }
@@ -388,7 +408,7 @@ canvas.addEventListener('click', (e) => {
     return;
   }
   ui.lastMoveClick = ui.t;
-  apply(moveTo(game, tile.x, tile.y));
+  apply(moveTo(game, tile.x, tile.y, { boots: ui.boots }));
 });
 let last = performance.now();
 function frame(now) {

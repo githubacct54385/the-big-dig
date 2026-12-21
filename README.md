@@ -15,15 +15,16 @@ npm run serve      # http://localhost:8080
 
 | Key or click | Action |
 |---|---|
-| Arrow keys, or click a bright square | Move (up to 3 steps a turn) |
+| Arrow keys, or click a bright square | Move (up to 2 steps a turn) |
 | Space, or the DIG HERE! button | Dig the square you stand on (ends your turn) |
 | T, or the STEAL KEY! button | Steal the key when you are within 1 square of the holder |
 | P, or the SKIP button | End your turn without digging |
-| D / B / S / G, or click the power-up on your card | Detector / Bomb / Speed boots / Grappling hook (free, before you dig) |
+| D / B / G, or click the power-up on your card | Detector / Bomb / Grappling hook (free, before you dig) |
+| S, or click the boots | Show how far the speed boots take you (orange squares). Press again to cancel. Boots are only used up if you walk to an orange square |
 | M / N | Music on or off / sounds on or off |
 | Esc (twice) | Stop the game |
 
-Each turn you **move, then dig where you stand**. Bright squares show where you can walk (the number is the steps it costs). Stand next to the player with the key to steal it. A grappling hook lets you zip across the board or grab the key from up to 3 squares away.
+Each turn you **move, then dig where you stand**. Bright squares show where you can walk (the number is the steps it costs). Stand next to the player with the key to steal it. **Hazards** (nothing hurts and nobody loses coins): a grey ROCK blocks the way until a bomb smashes it, MUD costs 2 steps to walk onto, and a HOLE can be walked across but you cannot stop on it. A chest needs a still turn: walk onto it, then dig it on your next turn. A grappling hook lets you zip across the board or grab the key from up to 3 squares away.
 
 ## Develop
 No install, no build. `npm test`, `npm run check`, `npm run playtest`. See `agents.md` for the architecture rules and `docs/` for playtest results and the live-playtest feedback log template.

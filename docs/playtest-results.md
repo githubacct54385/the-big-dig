@@ -1,71 +1,69 @@
-# Bot playtest results (movement, steal range and grappling hook)
+# Bot playtest results (move 2, boots preview, chest needs a still turn, hazards)
 
-Run with `node scripts/playtest.js --games 10000 --levels 10` (raw numbers: `playtest-results.json`, console output: `playtest-output.txt`). Tuning run: `node scripts/playtest.js --tune --games 3000` (`playtest-tuning.json`, `playtest-tuning.txt`).
+Run with `node scripts/playtest.js --games 10000 --levels 10` (raw numbers: `playtest-results.json`, console output: `playtest-output.txt`). Move range comparison: `node scripts/playtest.js --tune --games 3000` (`playtest-tuning.json`, `playtest-tuning.txt`).
 
-Rules tested: players have a position and start spread out on empty start pads; a turn is **move up to 3 steps, then dig where you stand** (or steal, or skip); steal only if you finish within **1 square** of the key holder (diagonals count); 2-turn steal protection; boots (+2 steps) and a grappling hook (5-square pull, or grab the key from 3 squares away, not through protection). Board 7x5 for 2 or 3 players and 9x6 for 4. 10 levels.
+Rules tested: a turn is **move up to 2 steps, then dig where you stand** (or steal, or skip); steal only within **1 square** of the key holder; a steal ends the thief's turn; **opening the locked chest needs a still turn** (arrive on one turn, dig on the next); a new holder is protected for **their own next 2 turns**; boots (+2 steps, shown as a preview and only spent if you walk to a boots-only square), a grappling hook, and **hazards**: boulders (block everything, a bomb smashes them), mud (costs 2 steps to enter) and sinkholes (can be crossed, never stopped on). Hazards per level: 2 boulders, 2 mud, 2 sinkholes, plus 1 of each from level 4, plus 1 boulder with 4 players. Board 7x5 for 2 or 3 players and 9x6 for 4. 10 levels.
 
-"Random" bots pick a random square they can reach, dig it, steal when they are next to the holder, and use power-ups 30% of the time. "Greedy" bots walk to visible chests and keys, chase the key holder when stealing is worth it (using boots or the hook if that gets them there), bomb the densest row and use detectors. Both only use information a human could see.
+"Random" bots pick a random square they can reach and dig it, steal when next to the holder, use power-ups 30% of the time, and a key holder standing on a found chest opens it (and now and then walks to it). "Greedy" bots walk to visible chests and keys, chase the holder, bomb the densest row and use detectors, planning around boulders, mud and sinkholes. After 8 turns in a row with no dig a greedy bot wanders like a random one (a stalemate breaker). Both only use information a human could see.
+
+## Level audit (every level of every board)
+12,000 levels (400 seeds x 10 levels x 2, 3 and 4 players), 101,200 hazard squares: **0 levels** with a square you cannot get to by walking turn after turn from every start pad, and 0 with the key, a chest or any loot under a boulder or sinkhole. The generator refuses any hazard that would wall off a corner (for example two sinkholes in a row can need a 3-step walk).
 
 ## Fairness: random bots, 10,000 games per row
 | Players | Steal | First-player win rate (target) | Seat win rates | Worst seat gap | Avg steals | Avg turns | Stuck | Endless chases (40+ turns, no dig) | Longest dry streak | Protection broken | Pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | free | 50.1% (50.0%) | 50.1 / 49.9 | 0.1 pts | 2.94 | 149 | 0 | 0 | 10 | 0 | yes |
-| 2 | 2 coins | 50.3% (50.0%) | 50.3 / 49.7 | 0.3 pts | 2.89 | 149 | 0 | 0 | 10 | 0 | yes |
-| 3 | free | 33.3% (33.3%) | 33.3 / 32.3 / 34.4 | 1.1 pts | 3.75 | 150 | 0 | 0 | 10 | 0 | yes |
-| 3 | 2 coins | 33.5% (33.3%) | 33.5 / 31.9 / 34.6 | 1.4 pts | 3.63 | 150 | 0 | 0 | 9 | 0 | yes |
-| 4 | free | 26.0% (25.0%) | 26.0 / 25.2 / 24.5 / 24.3 | 1.0 pts | 5.38 | 223 | 0 | 0 | 15 | 0 | yes |
-| 4 | 2 coins | 25.5% (25.0%) | 25.5 / 25.5 / 25.1 / 23.9 | 1.1 pts | 5.22 | 222 | 0 | 0 | 18 | 0 | yes |
+| 2 | free | 50.0% (50.0%) | 50.0 / 50.0 | 0.0 pts | 3.38 | 135 | 0 | 0 | 24 | 0 | yes |
+| 2 | 2 coins | 49.7% (50.0%) | 49.7 / 50.3 | 0.3 pts | 3.30 | 134 | 0 | 0 | 24 | 0 | yes |
+| 3 | free | 34.2% (33.3%) | 34.2 / 33.1 / 32.8 | 0.9 pts | 3.92 | 135 | 0 | 0 | 22 | 0 | yes |
+| 3 | 2 coins | 34.1% (33.3%) | 34.1 / 33.3 / 32.6 | 0.8 pts | 3.76 | 135 | 0 | 0 | 22 | 0 | yes |
+| 4 | free | 25.7% (25.0%) | 25.7 / 25.6 / 24.6 / 24.1 | 0.9 pts | 4.36 | 208 | 0 | 0 | 27 | 0 | yes |
+| 4 | 2 coins | 25.5% (25.0%) | 25.5 / 25.9 / 24.3 / 24.3 | 0.9 pts | 4.24 | 208 | 0 | 0 | 24 | 0 | yes |
 
-Ties split the win evenly. Every seat is within 3 points of its fair share, so neither the first mover nor any start corner is favoured with random play.
+60,000 games, every seat within 3 points of its fair share (the worst is 0.9 points), 0 stuck, 0 endless chases, 0 broken protections.
 
 ## Skill vs luck: one greedy bot (seat 0) vs random bots, and all-greedy games
-| Players | Steal | Greedy win rate | Fair share | All-greedy seat-0 win rate | All-greedy worst seat gap | Steals/game | Hooks used/game | Boots used/game | Stuck | Chases | Protection broken |
+| Players | Steal | Greedy win rate | Fair share | All-greedy seat-0 win rate | All-greedy worst seat gap | Steals/game | Hooks/game | Boots/game | Stuck | Chases | Protection broken |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | free | 91.6% | 50.0% | 50.3% | 0.3 pts | 7.72 | 1.49 | 1.61 | 0 | 0 | 0 |
-| 2 | 2 coins | 87.1% | 50.0% | 52.0% | 2.0 pts | 2.66 | 1.47 | 1.18 | 0 | 0 | 0 |
-| 3 | free | 81.4% | 33.3% | 34.2% | 1.3 pts | 7.85 | 1.16 | 1.46 | 0 | 0 | 0 |
-| 3 | 2 coins | 77.5% | 33.3% | 35.1% | 1.8 pts | 3.17 | 1.17 | 1.13 | 0 | 0 | 0 |
-| 4 | free | 71.2% | 25.0% | 26.6% | 1.6 pts | 18.87 | 1.99 | 3.08 | 0 | 0 | 0 |
-| 4 | 2 coins | 66.4% | 25.0% | 28.4% | 3.4 pts | 11.28 | 1.97 | 2.27 | 0 | 0 | 0 |
+| 2 | free | 80.0% | 50.0% | 51.1% | 1.1 pts | 5.83 | 1.32 | 2.14 | 0 | 0 | 0 |
+| 2 | 2 coins | 80.5% | 50.0% | 52.8% | 2.8 pts | 3.30 | 1.33 | 1.67 | 0 | 0 | 0 |
+| 3 | free | 54.1% | 33.3% | 34.6% | 1.8 pts | 6.21 | 1.11 | 2.01 | 0 | 0 | 0 |
+| 3 | 2 coins | 54.8% | 33.3% | 33.8% | 0.6 pts | 3.80 | 1.09 | 1.60 | 0 | 0 | 0 |
+| 4 | free | 49.4% | 25.0% | 26.9% | 3.3 pts | 6.61 | 1.92 | 2.98 | 0 | 0 | 0 |
+| 4 | 2 coins | 47.7% | 25.0% | 25.9% | 1.6 pts | 4.21 | 1.93 | 2.37 | 0 | 0 | 0 |
 
-Skill still matters a lot (the greedy bot wins far more than its share) and luck still matters (the random bots still win between them 8 to 37% of games against one greedy bot). The greedy bot is a skilled adult stand-in; a 6-year-old plays closer to the random bot. All-greedy games keep each seat near its share (the 4-player games lean about 1 to 3 points toward seat 0, from digging first on level 1; noise at 2,500 games is about 1 point).
+Skill still beats luck (the greedy bot wins far more than its share) but less than before hazards and move 2 (it won 66 to 92% last time), so a 6-year-old has a better shot. The one all-greedy seat gap over 3 points (4 players, free steal, 3.3 points) is from 2,500 games, where noise is about 1 point; it is not part of the pass rule and the same setting is fair with random bots.
 
-## Tuning: what the knobs do (all-greedy bots, free steal, 3,000 games per cell)
+## Move 2 against move 3 (all-greedy bots, free steal, 3,000 games per cell)
 | Variant | Players | Avg turns | Steals/game | First-seat win rate | Worst seat gap | Longest dry streak | Endless chases | Stuck games |
 |---|---|---|---|---|---|---|---|---|
-| move 3 (chosen) | 2 | 121 | 7.68 | 50.9% | 0.9 pts | 13 | 0 | 0 |
-| move 3 (chosen) | 3 | 123 | 8.01 | 33.2% | 0.2 pts | 9 | 0 | 0 |
-| move 3 (chosen) | 4 | 187 | 18.59 | 28.0% | 3.0 pts | 20 | 0 | 0 |
-| move 4 | 2 | 119 | 7.76 | 51.5% | 1.5 pts | 7 | 0 | 0 |
-| move 4 | 3 | 121 | 8.01 | 34.8% | 1.5 pts | 5 | 0 | 0 |
-| move 4 | 4 | 185 | 20.13 | 26.4% | 1.4 pts | 17 | 0 | 0 |
-| move 2 | 2 | 127 | 7.82 | 51.0% | 1.0 pts | 24 | 0 | 0 |
-| move 2 | 3 | 130 | 8.33 | 34.6% | 1.3 pts | 15 | 0 | 0 |
-| move 2 | 4 | 193 | 17.41 | 25.7% | 1.4 pts | 30 | 0 | 0 |
-| steal range 2 | 2 | 121 | 8.58 | 50.6% | 0.6 pts | 372 | 2 | 2 |
-| steal range 2 | 3 | 123 | 8.54 | 32.8% | 0.9 pts | 7 | 0 | 0 |
-| steal range 2 | 4 | 191 | 21.57 | 27.0% | 3.1 pts | 16 | 0 | 0 |
-| 4p board 7x5 | 2 | 121 | 7.68 | 50.9% | 0.9 pts | 13 | 0 | 0 |
-| 4p board 7x5 | 3 | 123 | 8.01 | 33.2% | 0.2 pts | 9 | 0 | 0 |
-| 4p board 7x5 | 4 | 140 | 15.98 | 27.1% | 2.1 pts | 12 | 0 | 0 |
-| 4p board 8x6 | 2 | 121 | 7.68 | 50.9% | 0.9 pts | 13 | 0 | 0 |
-| 4p board 8x6 | 3 | 123 | 8.01 | 33.2% | 0.2 pts | 9 | 0 | 0 |
-| 4p board 8x6 | 4 | 178 | 18.74 | 27.3% | 2.3 pts | 17 | 0 | 0 |
-| 3p board 8x6 | 2 | 121 | 7.68 | 50.9% | 0.9 pts | 13 | 0 | 0 |
-| 3p board 8x6 | 3 | 155 | 9.00 | 34.8% | 2.9 pts | 9 | 0 | 0 |
-| 3p board 8x6 | 4 | 187 | 18.59 | 28.0% | 3.0 pts | 20 | 0 | 0 |
+| **move 2 (chosen)** | 2 | 120 | 5.96 | 50.8% | 0.8 pts | 16 | 0 | 0 |
+| **move 2 (chosen)** | 3 | 124 | 6.22 | 34.4% | 1.2 pts | 15 | 0 | 0 |
+| **move 2 (chosen)** | 4 | 176 | 6.66 | 26.7% | 1.8 pts | 19 | 0 | 0 |
+| move 3 (old) | 2 | 116 | 6.31 | 51.7% | 1.7 pts | 9 | 0 | 0 |
+| move 3 (old) | 3 | 118 | 6.26 | 34.4% | 1.1 pts | 10 | 0 | 0 |
+| move 3 (old) | 4 | 165 | 6.55 | 26.2% | 1.4 pts | 12 | 0 | 0 |
+| move 4 | 2 | 113 | 6.51 | 50.2% | 0.2 pts | 8 | 0 | 0 |
+| move 4 | 3 | 115 | 6.29 | 35.2% | 1.8 pts | 8 | 0 | 0 |
+| move 4 | 4 | 162 | 6.66 | 26.9% | 1.9 pts | 8 | 0 | 0 |
+| no hazards (move 2) | 2 | 132 | 6.62 | 51.6% | 1.7 pts | 16 | 0 | 0 |
+| no hazards (move 2) | 3 | 135 | 6.56 | 34.9% | 1.6 pts | 19 | 0 | 0 |
+| no hazards (move 2) | 4 | 181 | 6.76 | 26.3% | 2.3 pts | 16 | 0 | 0 |
+| steal range 2 | 2 | 122 | 7.42 | 51.8% | 1.8 pts | 34 | 0 | 0 |
+| steal range 2 | 3 | 125 | 7.14 | 34.5% | 1.2 pts | 20 | 0 | 0 |
+| steal range 2 | 4 | 176 | 7.47 | 25.3% | 0.4 pts | 20 | 0 | 0 |
 
-Move range and steal range change every player count. The board rows only change the player count they name; the other counts in those rows are unchanged controls (same seeds, same numbers as the baseline).
+Move 2 and move 3 are equally fair. Move 2 makes games about 3 to 7% longer and longer dry stretches (16 against 9 turns at most) but, with the new protection rule, no endless chases. The old 3-step game made grabbing the key back far too easy; the numbers cannot measure that feel, so it is for the live playtest.
 
-## Balance decisions
-- **Move range 3 stays.** Range 4 and range 2 are both fair, but range 2 lets chases drag on (longest stretch without a dig 24 to 30 turns, against 13 to 20 at range 3) and range 4 gives a little more key swapping with 4 players (20.1 steals a game against 18.6). Range 3 is the middle and is what the design asked for.
-- **Steal range 1 stays, and 2 is a bad idea.** With steal range 2 the 2-player skilled games produced a real endless chase: one stretch of 372 turns with no dig, and 2 of 3,000 games hit the turn cap (stuck). Range 1 had 0 stuck games and 0 endless chases in every run.
-- **4 players get a 9x6 board.** At 7x5 the 4-player game is cramped (140 turns, fewer steals, less room to run). 8x6 and 9x6 are equally fair; 9x6 keeps the digging density per player closest to the 2-player game (13.5 squares per player against 17.5), so it stays. 3 players stay on 7x5 (8x6 was no fairer and made games longer).
-- **Start pads are empty.** Players start on dug sand squares, so nobody can open their first turn by digging a treasure that happened to be under their feet, and no seat gets a better start by map luck.
-- **Power-ups.** Boots and the hook each turn up about 4 to 5 times per game and get used 1 to 3 times per game by greedy bots; the bots cannot say whether a human finds them fun, so that is for the live playtests.
+## Balance decisions and what the bots found
+- **Move 2.** Fair, no chases, and a steal now needs real planning because you cannot cross the board in one turn.
+- **Steal protection counts the holder's own turns (2 of them).** The first version of move 2 kept "2 turns of anybody", and greedy bots then traded the key back and forth for hundreds of turns (220 of 300 two-player games hit the turn cap), because a thief who steals, walks to the chest and digs gives the other player a free steal-back every time. Counting only the holder's turns gives a thief exactly "walk to the chest, then dig". Chests the holder digs up themselves still give rivals a turn to reply, which is what the playtest feedback asked for.
+- **Hazards never hide treasure or cut the board.** Boulders and sinkholes sit on empty squares only; the generator rejects any placement that leaves a square unreachable turn by turn. The bots found three real cases while this was built: a corner reachable only through two sinkholes, mud that is cheap to leave and dear to enter (so "closer" was not always closer), and random bots that never opened a chest now that it needs a still turn. All three are fixed and covered by the level audit.
+- **Steal range 1 stays.** Range 2 no longer makes endless chases with the holder-turn protection (longest dry stretch 34), but it adds steals and key swapping, so 1 stays the simple choice.
+- **Hazards cost a little time, not fairness.** With hazards games are 3 to 9% shorter in turns than without (120 against 132 turns for 2 players, 176 against 181 for 4), because boulders and sinkholes remove diggable squares, and every seat stays within 1.8 points.
 
 ## Pass criteria
 - First-player win rate and every seat within 3 points of 1/players with random bots: **pass in all 6 settings**.
-- No stuck games: **pass**, 0 of 60,000 random-bot games hit the turn cap (and 0 in the all-greedy runs).
-- No endless chases (no stretch of 40 turns without a dig): **pass**, the longest stretch in the shipped rules was 18 turns with random bots and 23 with greedy bots.
-- Steal protection never broken: **pass**, 0 violations. Checked inside the simulator on every steal, plus an independent audit test.
+- No stuck games: **pass**, 0 of 60,000 random-bot games hit the turn cap (and 0 in all greedy runs).
+- No endless chases (40 turns without a dig): **pass**, the longest stretch was 27 turns with random bots and 20 with greedy bots in the skill check.
+- No unreachable squares: **pass**, 0 of 12,000 audited levels.
+- Steal protection never broken: **pass**, 0 violations, checked inside the simulator on every steal plus an independent audit test.

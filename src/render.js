@@ -1,6 +1,6 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
-import { standings, placeOf, visibleKind, focus, pathTo, RULES } from './logic.js';
+import { standings, placeOf, visibleKind, focus, routePath, RULES } from './logic.js';
 import { actionState, turnPrompt, itemPrompt, itemUsable, guides, ITEM_ORDER, ITEM_INFO } from './ui.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
@@ -330,6 +330,47 @@ function drawTile(ctx, s, x, y, ui) {
     }
     if (anim) drawDigAnim(ctx, anim, ui, b, r);
   }
+  drawTerrain(ctx, s.terrain ? s.terrain[y * s.cols + x] : null, r);
+  ctx.restore();
+}
+
+// Hazards. Every one has its own SHAPE and a word, so it never depends on color alone, and none
+// of them move (nothing here flickers, so calm mode needs no special case).
+function drawTerrain(ctx, kind, r) {
+  if (!kind) return;
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, u = r.w / 100;
+  ctx.save();
+  if (kind === 'rock') {
+    // A boulder: lumpy grey polygon with a light face and a dark underside.
+    const pts = [[-34, 10], [-26, -18], [-6, -32], [18, -28], [34, -6], [30, 22], [6, 32], [-20, 28]];
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(cx + px * u, cy + py * u - 4 * u) : ctx.moveTo(cx + px * u, cy + py * u - 4 * u)));
+    ctx.closePath();
+    ctx.fillStyle = '#8d93a0'; ctx.fill();
+    ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2b2f3a'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 20 * u, cy - 14 * u); ctx.lineTo(cx - 2 * u, cy - 24 * u); ctx.lineTo(cx + 14 * u, cy - 18 * u); ctx.lineTo(cx - 4 * u, cy - 6 * u); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 4 * u, cy + 4 * u); ctx.lineTo(cx + 14 * u, cy + 20 * u); ctx.lineTo(cx - 6 * u, cy + 24 * u); ctx.closePath();
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fill();
+    text(ctx, 'ROCK', cx, r.y + r.h - 12 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+  } else if (kind === 'mud') {
+    // A brown puddle with bubbles, along the bottom of the square (contents stay visible above).
+    ctx.beginPath(); ctx.ellipse(cx, cy + 20 * u, 40 * u, 20 * u, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(96,60,28,0.85)'; ctx.fill();
+    ctx.lineWidth = 3; ctx.setLineDash([2, 5]); ctx.strokeStyle = '#2d1a0b'; ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(190,140,90,0.8)';
+    for (const [bx, by, br] of [[-18, 20, 5], [4, 14, 4], [20, 24, 6], [-2, 28, 3]]) { ctx.beginPath(); ctx.arc(cx + bx * u, cy + by * u, br * u, 0, Math.PI * 2); ctx.fill(); }
+    text(ctx, 'MUD 2', r.x + 8 * u, r.y + 14 * u, { size: 12, weight: 900, color: '#fff', stroke: '#2d1a0b' });
+  } else if (kind === 'hole') {
+    // A sinkhole: dark pit with rings and a no-stopping cross.
+    for (let k = 3; k >= 0; k--) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, (34 - k * 7) * u, (26 - k * 5.5) * u, 0, 0, Math.PI * 2);
+      ctx.fillStyle = ['#7a5a3a', '#4b3622', '#2a1d12', '#0d0907'][3 - k]; ctx.fill();
+    }
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ffd23f'; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.ellipse(cx, cy, 36 * u, 28 * u, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    text(ctx, 'HOLE', cx, r.y + r.h - 12 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+  }
   ctx.restore();
 }
 
@@ -366,7 +407,7 @@ function drawGuides(ctx, s, ui) {
   const me = s.active;
   const col = PLAYER_COLORS[me];
   const here = s.players[me].pos;
-  const g = guides(s);
+  const g = guides(s, !!ui.boots);
   const aim = ui.aim === 'grapple' && s.players[me].inv.grapple > 0;
 
   // The key holder's steal zone (everyone sees it, so the holder knows when to run).
@@ -407,6 +448,7 @@ function drawGuides(ctx, s, ui) {
   }
 
   const reach = new Map(g.reach.map((q) => [q.y * s.cols + q.x, q.cost]));
+  const bootsOnly = new Set(g.reach.filter((q) => q.boots).map((q) => q.y * s.cols + q.x));
   const stealSet = new Set(g.steals.map((q) => q.y * s.cols + q.x));
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
     const i = y * s.cols + x, r = tileRect(s, x, y);
@@ -414,8 +456,9 @@ function drawGuides(ctx, s, ui) {
     rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14);
     if (cost === undefined) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); continue; }
     if (cost === 0) continue;
-    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
-    ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
+    const bo = bootsOnly.has(i);
+    ctx.fillStyle = bo ? 'rgba(255,159,28,0.38)' : 'rgba(255,255,255,0.2)'; ctx.fill();
+    ctx.save(); ctx.setLineDash(bo ? [3, 5] : [8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = bo ? '#ff9f1c' : col; ctx.stroke(); ctx.restore();
     // Step cost badge (shape and number, not just color).
     ctx.beginPath(); ctx.arc(r.x + 17, r.y + 17, 12, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
     text(ctx, String(cost), r.x + 17, r.y + 18, { size: 15, weight: 900, color: '#111', align: 'center' });
@@ -432,7 +475,7 @@ function drawGuides(ctx, s, ui) {
   // Path preview: arrows from you to the square under the mouse.
   const hv = ui.hoverTile;
   if (hv && reach.get(hv.y * s.cols + hv.x) > 0) {
-    const path = pathTo(here, hv);
+    const path = routePath(s, here, hv.x, hv.y, s.steps + (ui.boots ? RULES.bootsBonus : 0));
     let prev = here;
     path.forEach((q, k) => {
       const c = centerOf(s, q.x, q.y);
@@ -555,7 +598,7 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
     ctx.globalAlpha = own ? 1 : 0.35;
     drawIcon(ctx, kind, sr.x + 18, sr.y + 17, 26);
     text(ctx, `x${p.inv[kind]}`, sr.x + 36, sr.y + 17, { size: 17, color: '#fff' });
-    text(ctx, ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
+    text(ctx, kind === 'boots' && active && ui.boots ? 'Boots ON' : ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
     // Key chip: the letter to press.
     rr(ctx, sr.x + sr.w - 21, sr.y + sr.h - 19, 16, 15, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
     text(ctx, ITEM_INFO[kind].key.toUpperCase(), sr.x + sr.w - 13, sr.y + sr.h - 11, { size: 11, weight: 900, color: '#111', align: 'center' });
