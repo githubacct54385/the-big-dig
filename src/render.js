@@ -2,6 +2,7 @@
 import { BIOMES } from './biomes.js';
 import { standings, placeOf, visibleKind, RULES } from './logic.js';
 import { AVATARS, drawAvatar } from './avatars.js';
+import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
 
 export const W = 1280;
 export const H = 720;
@@ -10,6 +11,26 @@ const BOARD = { x: 450, y: 122 };
 const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const PLAYER_COLORS = ['#ff5a5a', '#3da5ff', '#ffd23f', '#5be37d'];
 export const PLAYER_SHAPES = ['circle', 'square', 'triangle', 'diamond'];
+
+// Clickable buttons (canvas coordinates). main.js uses the same rectangles for mouse clicks.
+export const BTN = {
+  menu: { x: 12, y: 664, w: 150, h: 44, label: 'MENU' },
+  quitYes: { x: 340, y: 430, w: 280, h: 70, label: 'Back to menu' },
+  quitNo: { x: 660, y: 430, w: 280, h: 70, label: 'Keep playing' },
+  awardMenu: { x: 490, y: 650, w: 300, h: 56, label: 'Back to menu' },
+};
+export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null } = {}) {
+  const hot = ui.hover === b;
+  ctx.save();
+  rr(ctx, b.x, b.y + 4, b.w, b.h, 16); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fillStyle = hot ? '#fff' : fill; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = hot ? '#ffd23f' : '#111'; ctx.stroke();
+  text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + (sub ? -6 : 1), { size, weight: 900, color: ink, align: 'center' });
+  if (sub) text(ctx, sub, b.x + b.w / 2, b.y + b.h / 2 + 16, { size: 13, weight: 600, color: ink, align: 'center' });
+  ctx.restore();
+}
 
 export const ordinal = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 
@@ -137,6 +158,18 @@ function drawBackground(ctx, biome, t) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, b.bg[0]); g.addColorStop(1, b.bg[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // Soft wavy layers of rock and soil, so each biome feels like a place.
+  ctx.save();
+  ctx.globalAlpha = 0.1; ctx.fillStyle = b.tileEdge;
+  for (let k = 0; k < 5; k++) {
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 80) ctx.lineTo(x, 150 + k * 140 + Math.sin(x * 0.01 + k * 2 + t * 0.15) * 22);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   // Gentle floating motes for atmosphere.
   ctx.save();
   ctx.globalAlpha = 0.18;
@@ -155,6 +188,52 @@ function drawBackground(ctx, biome, t) {
 }
 
 // ---------- board ----------
+// Little marks on each undug tile, different in every biome. Same every frame.
+function texture(ctx, biome, r, x, y) {
+  const hx = (i, m) => ((x * 31 + y * 17 + i * 23 + i * i * 7) % m);
+  const hy = (i, m) => ((x * 13 + y * 29 + i * 37 + i * i * 5) % m);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const px = r.x + 18 + hx(i, 64), py = r.y + 18 + hy(i, 64);
+    switch (biome) {
+      case 'grass': ctx.strokeStyle = i % 2 ? '#8fdc6a' : '#2f7a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, py + 7); ctx.lineTo(px - 2, py - 5); ctx.moveTo(px + 4, py + 7); ctx.lineTo(px + 6, py - 3); ctx.stroke(); break;
+      case 'dirt': ctx.fillStyle = i % 2 ? 'rgba(255,225,180,0.35)' : 'rgba(60,30,10,0.35)'; ctx.beginPath(); ctx.ellipse(px, py, 5 + (i % 3), 3 + (i % 2), 0.4, 0, Math.PI * 2); ctx.fill(); break;
+      case 'stone': ctx.strokeStyle = 'rgba(30,35,40,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 9, py + 5); ctx.lineTo(px + 7, py + 14); ctx.stroke(); break;
+      case 'lava': ctx.strokeStyle = 'rgba(255,140,40,0.7)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 8, py + 6); ctx.lineTo(px + 4, py + 15); ctx.stroke(); break;
+      case 'mushroom': ctx.fillStyle = i % 2 ? 'rgba(255,200,255,0.45)' : 'rgba(40,10,70,0.35)'; ctx.beginPath(); ctx.arc(px, py, 3 + (i % 3) * 2, 0, Math.PI * 2); ctx.fill(); break;
+      case 'lake': ctx.strokeStyle = 'rgba(220,250,255,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 7, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); break;
+      case 'frozen': ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 9, py - 9); ctx.stroke(); break;
+      case 'swamp': ctx.strokeStyle = 'rgba(210,240,120,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 3 + (i % 3) * 2, 0, Math.PI * 2); ctx.stroke(); break;
+      case 'underworld': ctx.fillStyle = 'rgba(255,184,74,0.55)'; ctx.fillRect(px, py, 4, 4); break;
+      case 'dragon': ctx.fillStyle = 'rgba(255,210,63,0.5)'; ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill(); break;
+      case 'crystal': ctx.fillStyle = 'rgba(200,245,255,0.55)'; ctx.beginPath(); ctx.moveTo(px, py - 6); ctx.lineTo(px + 4, py); ctx.lineTo(px, py + 6); ctx.lineTo(px - 4, py); ctx.closePath(); ctx.fill(); break;
+      case 'impossible': ctx.fillStyle = ['#fff25a', '#ff6ad5', '#6af0ff'][i % 3]; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); break;
+      default: ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.beginPath(); ctx.arc(px, py, 3 + (i % 2) * 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// The dig in progress: the tile shakes, a hole grows, the shovel jabs, and "?" pulses.
+function drawDigAnim(ctx, a, ui, b, r) {
+  const p = clamp01((ui.t - a.t0) / a.suspense);
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const hole = 12 + p * 34;
+  ctx.save();
+  ctx.fillStyle = b.dug; ctx.beginPath(); ctx.ellipse(cx, cy + 6, hole, hole * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(cx, cy + 10, hole * 0.7, hole * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  if (a.big) { // golden glow leaking out of the hole
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 20 + p * 60);
+    g.addColorStop(0, `rgba(255,236,120,${0.25 + 0.5 * p})`); g.addColorStop(1, 'rgba(255,236,120,0)');
+    ctx.fillStyle = g; ctx.fillRect(r.x - 20, r.y - 20, r.w + 40, r.h + 40);
+  }
+  const jab = Math.abs(Math.sin(p * Math.PI * a.jabs));
+  drawIcon(ctx, 'shovel', cx + 4, cy - 36 + jab * 30, 62, { angle: 0.35 - jab * 0.35 });
+  if (p > 0.45) text(ctx, '?', cx, cy + 8 + Math.sin(ui.t * 14) * 3, { size: 24 + 18 * p, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+  ctx.restore();
+}
+
 function drawTile(ctx, s, x, y, ui) {
   const b = BIOMES[s.ladder[s.levelIndex]];
   const r = tileRect(s, x, y);
@@ -163,9 +242,18 @@ function drawTile(ctx, s, x, y, ui) {
   const k = visibleKind(t);
   const glowMode = s.mod === 'glow';
   ctx.save();
+  const anim = ui.anim && ui.anim.x === x && ui.anim.y === y && ui.t < ui.anim.t0 + ui.anim.suspense ? ui.anim : null;
+  if (anim) {
+    const amp = anim.big ? 3.5 : 2;
+    ctx.translate(Math.sin(ui.t * 60) * amp * (0.4 + 0.6 * clamp01((ui.t - anim.t0) / anim.suspense)), Math.cos(ui.t * 47) * amp * 0.6);
+  }
   if (t.dug) {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
     ctx.fillStyle = b.dug; ctx.fill();
+    // Inner shadow, so a dug square looks like a hole.
+    const ig = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
+    ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
     if (t.kind === 'coin' || t.kind === 'gem' || t.kind === 'detector' || t.kind === 'bomb' || t.kind === 'key' || (t.kind === 'chest')) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
@@ -178,15 +266,15 @@ function drawTile(ctx, s, x, y, ui) {
       ctx.fillStyle = `rgba(255,242,90,${tw})`;
       ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 7, 0, Math.PI * 2); ctx.fill();
     } else {
-      ctx.fillStyle = b.tile; ctx.fill();
+      const tg = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+      tg.addColorStop(0, b.tile); tg.addColorStop(1, b.tile);
+      ctx.fillStyle = tg; ctx.fill();
+      // Light from the top left: bright top edge, dark bottom edge.
+      const sh = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+      sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.28)');
+      ctx.fillStyle = sh; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = b.tileEdge; ctx.stroke();
-      // Little texture marks (same every frame).
-      ctx.fillStyle = 'rgba(0,0,0,0.14)';
-      for (let i = 0; i < 4; i++) {
-        const px = r.x + 18 + ((x * 31 + y * 17 + i * 23) % 60);
-        const py = r.y + 18 + ((x * 13 + y * 29 + i * 37) % 60);
-        ctx.beginPath(); ctx.arc(px, py, 3 + (i % 2) * 2, 0, Math.PI * 2); ctx.fill();
-      }
+      texture(ctx, s.ladder[s.levelIndex], r, x, y);
       if (s.ladder[s.levelIndex] === 'ores') {
         const fl = b.fleck;
         for (let i = 0; i < 3; i++) { ctx.fillStyle = fl[(x + y + i) % 3]; ctx.fillRect(r.x + 22 + ((x * 7 + i * 29) % 56), r.y + 22 + ((y * 11 + i * 19) % 56), 7, 7); }
@@ -199,6 +287,7 @@ function drawTile(ctx, s, x, y, ui) {
       ctx.restore();
       text(ctx, k === 'key' ? 'KEY' : k === 'lockedChest' ? 'LOCKED' : 'CHEST', r.x + r.w / 2, r.y + r.h - 14, { size: 13, color: '#fff', align: 'center', stroke: '#000' });
     }
+    if (anim) drawDigAnim(ctx, anim, ui, b, r);
   }
   ctx.restore();
 }
@@ -207,7 +296,9 @@ function drawBoard(ctx, s, ui) {
   const first = tileRect(s, 0, 0), last = tileRect(s, s.cols - 1, s.rows - 1);
   const x0 = Math.min(first.x, last.x), x1 = Math.max(first.x, last.x) + TILE;
   rr(ctx, x0 - 10, BOARD.y - 10, x1 - x0 + 20, s.rows * TILE + 20, 22);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x0 - 14, BOARD.y - 14, x1 - x0 + 28, s.rows * TILE + 28, 26); ctx.stroke();
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) drawTile(ctx, s, x, y, ui);
 
   // Player markers on the square where they last dug.
@@ -267,7 +358,12 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
   ctx.save();
   if (active) { ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 14 + 6 * Math.sin(ui.t * 5); }
   rr(ctx, x, y, w, h, 18);
-  ctx.fillStyle = 'rgba(15,15,25,0.86)'; ctx.fill();
+  const cg = ctx.createLinearGradient(x, y, x, y + h);
+  cg.addColorStop(0, 'rgba(34,34,58,0.92)'); cg.addColorStop(1, 'rgba(12,12,22,0.92)');
+  ctx.fillStyle = cg; ctx.fill();
+  ctx.restore();
+  ctx.save(); rr(ctx, x, y, w, h, 18); ctx.clip();
+  ctx.fillStyle = PLAYER_COLORS[i]; ctx.fillRect(x, y, 8, h); // player color stripe
   ctx.restore();
   rr(ctx, x, y, w, h, 18);
   ctx.lineWidth = active ? 7 : 3; ctx.strokeStyle = active ? '#ffe14a' : 'rgba(255,255,255,0.5)'; ctx.stroke();
@@ -278,8 +374,11 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
   const tied = s.players.filter((q, j) => j !== i && placeOf(s, j) === place).length > 0;
   text(ctx, ordinal(place) + (tied ? ' (tie)' : ''), x + w - 14, y + 28, { size: 26, color: place === 1 ? '#ffd23f' : '#fff', align: 'right' });
   drawIcon(ctx, 'coin', x + 112, y + 62, 34);
-  text(ctx, String(p.money), x + 136, y + 62, { size: 30, color: '#ffd23f' });
-  const numW = ctx.measureText(String(p.money)).width;
+  const shown = ui.money ? ui.money[i] ?? p.money : p.money;
+  const pop = ui.moneyPop && ui.moneyPop[i] !== undefined ? clamp01(1 - (ui.t - ui.moneyPop[i]) / 0.5) : 0;
+  text(ctx, String(shown), x + 136, y + 62, { size: 30 + 8 * pop, color: pop > 0 ? '#fff6b0' : '#ffd23f' });
+  ctx.font = `700 30px ${FONT}`;
+  const numW = ctx.measureText(String(shown)).width;
   text(ctx, 'coins', x + 142 + numW, y + 66, { size: 16, weight: 600, color: '#ddd' });
   if (active) text(ctx, 'YOUR TURN', x + 100, y + 84, { size: 15, color: '#ffe14a' });
   // Power-up inventory: icon + count + label.
@@ -357,9 +456,75 @@ function drawBanner(ctx, s, ui) {
   ctx.restore();
 }
 
-function drawHelp(ctx, s) {
-  const lines = ['Arrows: move   Space: dig', 'D: detector   B: bomb', 'M: music   N: sounds'];
-  lines.forEach((l, i) => text(ctx, l, 20, 664 + i * 19, { size: 14, weight: 600, color: '#fff', stroke: 'rgba(0,0,0,0.6)' }));
+const TONES = { gold: ['#ffd23f', '#6b4a00'], cyan: ['#42e8ff', '#04465a'], plain: ['#d9c08a', '#4a3a1a'], orange: ['#ff9f1c', '#5a2a00'], purple: ['#c58bff', '#2a1050'] };
+
+// "You found ...!" ribbon across the middle of the board, plus a big icon popping up from the hole.
+function drawFound(ctx, s, ui) {
+  const f = ui.found;
+  if (!f || ui.t > f.until) return;
+  const age = ui.t - f.t0, left = f.until - ui.t;
+  const slide = easeOutBack(age / 0.35), fade = clamp01(left / 0.3);
+  const [main, dark] = TONES[f.msg.tone] ?? TONES.gold;
+  // Keep the ribbon off the hole that was just dug: use the row far from it.
+  const cy = BOARD.y + (f.y < s.rows / 2 ? s.rows - 1.5 : 1.5) * TILE, w = 640, h = 112;
+  const first = tileRect(s, 0, 0), last = tileRect(s, s.cols - 1, 0);
+  const cx = (Math.min(first.x, last.x) + Math.max(first.x, last.x) + TILE) / 2;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  // Big icon pops out of the hole.
+  const pr = tileRect(s, f.x, f.y);
+  const rise = easeOutBack(age / 0.5);
+  const bounce = Math.sin(ui.t * 8) * 3;
+  if (f.msg.icon === 'sand') { ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.ellipse(pr.x + pr.w / 2, pr.y + pr.h / 2 - 20 * rise, 26 * rise, 16 * rise, 0, 0, Math.PI * 2); ctx.fill(); }
+  else {
+    ctx.save(); ctx.shadowColor = main; ctx.shadowBlur = 24;
+    drawIcon(ctx, f.msg.icon, pr.x + pr.w / 2, pr.y + pr.h / 2 - 26 * rise + bounce, 30 + 66 * rise);
+    ctx.restore();
+  }
+  ctx.translate(cx, cy + (1 - slide) * 60);
+  ctx.scale(0.6 + 0.4 * Math.min(1, slide), 0.6 + 0.4 * Math.min(1, slide));
+  rr(ctx, -w / 2, -h / 2, w, h, 30);
+  ctx.fillStyle = 'rgba(12,12,24,0.94)'; ctx.fill();
+  ctx.lineWidth = 7; ctx.strokeStyle = main; ctx.stroke();
+  rr(ctx, -w / 2 + 6, -h / 2 + 6, w - 12, 30, 24); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
+  if (f.msg.icon === 'sand') { ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.ellipse(-w / 2 + 70, 4, 34, 22, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#b8a070'; ctx.beginPath(); ctx.ellipse(-w / 2 + 62, 0, 14, 8, 0, 0, Math.PI * 2); ctx.fill(); }
+  else drawIcon(ctx, f.msg.icon, -w / 2 + 70, 2, 76);
+  text(ctx, fit(ctx, f.msg.title, w - 190, 42, 900), -w / 2 + 130, -14, { size: 42, weight: 900, color: main, stroke: '#000' });
+  text(ctx, fit(ctx, f.msg.sub, w - 190, 24, 600), -w / 2 + 130, 30, { size: 24, weight: 600, color: '#fff' });
+  void dark;
+  ctx.restore();
+}
+
+// Short effects on the board: rings (detector), key flying to its new owner (steal), bomb flash.
+function drawFx(ctx, s, ui) {
+  for (const f of ui.fx ?? []) {
+    const p = clamp01((ui.t - f.t0) / f.dur);
+    if (p >= 1) continue;
+    ctx.save();
+    if (f.type === 'ring') {
+      const r = tileRect(s, f.x, f.y), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      for (let k = 0; k < 3; k++) { const q = clamp01(p * 1.4 - k * 0.2); if (q <= 0 || q >= 1) continue; ctx.globalAlpha = 1 - q; ctx.lineWidth = 6; ctx.strokeStyle = f.color; ctx.beginPath(); ctx.arc(cx, cy, 20 + q * 130, 0, Math.PI * 2); ctx.stroke(); }
+    } else if (f.type === 'row') {
+      const a = tileRect(s, 0, f.y), b = tileRect(s, s.cols - 1, f.y);
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x) + TILE;
+      const g = ctx.createLinearGradient(0, a.y, 0, a.y + TILE);
+      g.addColorStop(0, 'rgba(255,230,120,0)'); g.addColorStop(0.5, `rgba(255,200,80,${0.9 * (1 - p)})`); g.addColorStop(1, 'rgba(255,230,120,0)');
+      ctx.fillStyle = g; ctx.fillRect(x0, a.y - 20, x1 - x0, TILE + 40);
+      const bx = x0 + (x1 - x0) * easeInOut(p * 1.2);
+      ctx.globalAlpha = 1 - p; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, a.y + TILE / 2, 40 * (1 - p) + 10, 0, Math.PI * 2); ctx.fill();
+    } else if (f.type === 'fly') {
+      const q = easeInOut(p), x = f.from.x + (f.to.x - f.from.x) * q, y = f.from.y + (f.to.y - f.from.y) * q - Math.sin(q * Math.PI) * 90;
+      ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 20;
+      drawIcon(ctx, 'key', x, y, 56 + Math.sin(q * Math.PI) * 24, {});
+    }
+    ctx.restore();
+  }
+}
+
+function drawHelp(ctx, s, ui) {
+  const lines = ['Arrows: move  Space: dig', 'D: detector  B: bomb', 'M: music  N: sounds'];
+  drawButton(ctx, BTN.menu, ui, { fill: '#e8e8f8', size: 22 });
+  lines.forEach((l, i) => text(ctx, l, 174, 664 + i * 19, { size: 13, weight: 600, color: '#fff', stroke: 'rgba(0,0,0,0.6)' }));
 }
 
 function drawParticles(ctx, ui) {
@@ -389,21 +554,92 @@ function drawLevelEnd(ctx, s, ui) {
   ctx.restore();
 }
 
-export function drawGame(ctx, s, ui) {
+export function drawGame(ctx, s, ui, opts = {}) {
   const biome = s.ladder[s.levelIndex];
+  ctx.save();
+  if (ui.shake && ui.t < ui.shake.until) { const k = (ui.shake.until - ui.t) / ui.shake.dur * ui.shake.amp; ctx.translate(Math.sin(ui.t * 90) * k, Math.cos(ui.t * 77) * k); }
   drawBackground(ctx, biome, ui.t);
   s.players.forEach((_, i) => drawCard(ctx, s, i, 12, 12 + i * 154, 316, 146, ui));
   drawStatus(ctx, s, ui);
   drawBoard(ctx, s, ui);
   drawStandings(ctx, s, ui);
-  drawHelp(ctx, s);
+  drawHelp(ctx, s, ui);
+  drawFx(ctx, s, ui);
   drawParticles(ctx, ui);
+  drawFound(ctx, s, ui);
   drawBanner(ctx, s, ui);
-  if (s.phase === 'levelEnd') drawLevelEnd(ctx, s, ui);
-  if (ui.confirmQuit) {
+  if (s.phase === 'levelEnd' && !opts.noOverlay) drawLevelEnd(ctx, s, ui);
+  ctx.restore();
+  if (ui.confirmQuit && !opts.noOverlay) {
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H);
     text(ctx, 'Stop this game?', W / 2, 300, { size: 48, weight: 800, color: '#fff', align: 'center' });
-    text(ctx, 'Press ESC again to go back to the menu. Any other key keeps playing.', W / 2, 360, { size: 24, color: '#fff', align: 'center' });
+    text(ctx, 'Your game will be lost if you go back to the menu.', W / 2, 360, { size: 24, color: '#fff', align: 'center' });
+    drawButton(ctx, BTN.quitYes, ui, { fill: '#ff8a7a', size: 28 });
+    drawButton(ctx, BTN.quitNo, ui, { fill: '#5be37d', size: 28 });
+    text(ctx, 'Keyboard: ESC = menu, any other key = keep playing', W / 2, 540, { size: 18, weight: 500, color: '#cde', align: 'center' });
+  }
+}
+
+// Going down: the old level slides up and away, new level rises from below, the players fall
+// past layers of earth, and a sign says how deep we are. p goes from 0 to 1.
+export function drawDescent(ctx, from, to, ui, p, calm = false) {
+  const slide = calm ? 0 : easeInOut(clamp01((p - 0.12) / 0.7));
+  const biomeTo = to.ladder[to.levelIndex];
+  const hold = { noOverlay: true };
+  ctx.save();
+  ctx.translate(0, -slide * H);
+  drawGame(ctx, from, { ...ui, particles: [], toast: null, banner: null, found: null, fx: [], anim: null, shake: null }, hold);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, (1 - slide) * H);
+  drawGame(ctx, to, { ...ui, particles: [], toast: null, banner: null, found: null, fx: [], anim: null, shake: null }, hold);
+  ctx.restore();
+  if (calm) { ctx.fillStyle = `rgba(0,0,0,${0.6 * Math.sin(p * Math.PI)})`; ctx.fillRect(0, 0, W, H); }
+  const mid = Math.sin(clamp01(p / 0.9) * Math.PI); // 0 -> 1 -> 0 intensity
+  if (!calm) {
+    // Layers of earth rushing past, speed lines, then the players falling.
+    ctx.save();
+    ctx.globalAlpha = 0.9 * mid;
+    const bands = ['#7a5a3a', '#5a4630', '#8b949e', '#4a3a2a', '#6a6a72'];
+    for (let k = 0; k < 7; k++) {
+      const y = ((k * 140 + ui.t * 900) % (H + 140)) - 140;
+      ctx.fillStyle = bands[k % bands.length]; ctx.fillRect(0, y, 330, 70 + (k % 3) * 20); ctx.fillRect(W - 110, y + 40, 110, 80);
+    }
+    ctx.globalAlpha = 0.5 * mid; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    for (let k = 0; k < 22; k++) { const x = 340 + ((k * 211) % 900), y = ((k * 97 + ui.t * 1400) % (H + 200)) - 100; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 60 + (k % 4) * 20); ctx.stroke(); }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = clamp01(mid * 2);
+    to.players.forEach((pl, i) => {
+      const n = to.players.length, x = 810 + (i - (n - 1) / 2) * 120 + Math.sin(ui.t * 9 + i * 2) * 14;
+      const y = 380 + Math.sin(ui.t * 6 + i) * 22;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(ui.t * 7 + i * 1.7) * 0.35);
+      drawAvatar(ctx, pl.avatar, 0, 0, 40);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x - 3, y - 110, 6, 50);
+    });
+    ctx.restore();
+  }
+  // Sign with level and depth.
+  const info = descentText(to.levelIndex, to.cfg.levels, BIOMES[biomeTo].name);
+  const a = clamp01(Math.min(p / 0.2, (1 - p) / 0.15));
+  ctx.save();
+  ctx.globalAlpha = a;
+  const w = 660, h = 190, x = (W - w) / 2, y = 120 - (1 - easeOutBack(p / 0.25)) * 40;
+  rr(ctx, x, y, w, h, 30); ctx.fillStyle = 'rgba(12,12,24,0.92)'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = '#ffd23f'; ctx.stroke();
+  text(ctx, 'DIGGING DOWN...', W / 2, y + 36, { size: 22, weight: 800, color: '#cde', align: 'center' });
+  text(ctx, info.title, W / 2, y + 84, { size: 56, weight: 900, color: '#ffd23f', align: 'center', stroke: '#000' });
+  text(ctx, info.sub, W / 2, y + 132, { size: 34, weight: 800, color: '#fff', align: 'center' });
+  text(ctx, info.depth, W / 2, y + 168, { size: 20, weight: 600, color: '#cde', align: 'center' });
+  ctx.restore();
+  // Depth meter on the left edge.
+  if (!calm) {
+    const d0 = from.levelIndex * 10, d1 = to.levelIndex * 10, d = Math.round(d0 + (d1 - d0) * easeInOut(clamp01(p / 0.85)));
+    ctx.save(); ctx.globalAlpha = a;
+    rr(ctx, 24, 330, 170, 70, 16); ctx.fillStyle = 'rgba(12,12,24,0.92)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+    text(ctx, 'DEPTH', 109, 352, { size: 14, weight: 800, color: '#aab', align: 'center' });
+    text(ctx, `${d} m`, 109, 380, { size: 30, weight: 900, color: '#fff', align: 'center' });
+    ctx.restore();
   }
 }
 
@@ -427,7 +663,7 @@ export function drawAward(ctx, s, awards, ui) {
   const order = standings(s);
   order.forEach((r, k) => {
     const i = r.index, p = s.players[i];
-    const x = x0 + k * (cw + 16), y = 134, h = 540;
+    const x = x0 + k * (cw + 16), y = 134, h = 500;
     const isWin = win.includes(i);
     rr(ctx, x, y, cw, h, 22); ctx.fillStyle = 'rgba(15,15,30,0.9)'; ctx.fill();
     ctx.lineWidth = isWin ? 8 : 3; ctx.strokeStyle = isWin ? '#ffd23f' : 'rgba(255,255,255,0.5)'; ctx.stroke();
@@ -436,7 +672,11 @@ export function drawAward(ctx, s, awards, ui) {
     text(ctx, fit(ctx, p.name, cw - 24, 28, 800), x + cw / 2, y + 128, { size: 28, weight: 800, color: '#fff', align: 'center' });
     text(ctx, ordinal(r.place), x + cw / 2, y + 165, { size: 34, weight: 900, color: r.place === 1 ? '#ffd23f' : '#fff', align: 'center' });
     drawIcon(ctx, 'coin', x + cw / 2 - 50, y + 205, 34);
-    text(ctx, `${p.money}`, x + cw / 2 - 28, y + 205, { size: 34, color: '#ffd23f' });
+    const shownMoney = ui.money ? ui.money[i] ?? p.money : p.money;
+    text(ctx, `${shownMoney}`, x + cw / 2 - 28, y + 205, { size: 34, color: '#ffd23f' });
+    if (isWin) { // sparkles around the winner's card
+      for (let q = 0; q < 6; q++) { const a = ui.t * 1.5 + q * 1.05, sx = x + cw / 2 + Math.cos(a) * (cw * 0.5), sy = y + 62 + Math.sin(a * 1.3) * 60; ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(ui.t * 6 + q); ctx.fillStyle = '#fff6a8'; ctx.translate(sx, sy); ctx.rotate(a); ctx.fillRect(-2, -8, 4, 16); ctx.fillRect(-8, -2, 16, 4); ctx.restore(); }
+    }
     awards.trophies[i].forEach((t, j) => {
       const ty = y + 250 + j * 56;
       drawIcon(ctx, 'trophy', x + 34, ty + 20, 38);
@@ -452,7 +692,7 @@ export function drawAward(ctx, s, awards, ui) {
       text(ctx, String(v), x + cw - 16, yy, { size: 14, weight: 800, color: '#fff', align: 'right' });
     });
   });
-  text(ctx, 'Press ENTER to play again', W / 2, 700, { size: 24, color: '#fff', align: 'center', stroke: '#000' });
+  drawButton(ctx, BTN.awardMenu, ui, { size: 24, sub: 'or press ENTER' });
 }
 
 export { AVATARS, TILE, BOARD, PLAYER_COLORS, RULES };
