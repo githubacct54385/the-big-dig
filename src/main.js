@@ -4,6 +4,8 @@ import { ITEM_ORDER, itemUsable, grappleDirection } from './ui.js';
 import { MIN_LEVELS, MAX_LEVELS } from './biomes.js';
 import { computeAwards } from './awards.js';
 import { drawGame, drawAward, drawDescent, W, H, tileRect, tileAt, BTN, hitBtn, itemRect } from './render.js';
+import { PAGES, PAGE_INDEX, TIPS } from './help.js';
+import { helpButtons, drawHelpOverlay, drawHelpBackdrop } from './helpdraw.js';
 import { digOutcome, digTiming, foundMessage, stepCounter, descentTiming } from './fx.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { createAudio } from './audio.js';
@@ -25,6 +27,9 @@ let screen = 'menu';
 let game = null;
 let awards = null;
 let ui = null;
+// The how-to-play pages or a first-time tip. While it is open the game is paused: nothing moves.
+let help = null;
+const seenTips = new Set();
 
 // ---------- menu ----------
 function el(tag, props = {}, ...kids) {
@@ -51,7 +56,8 @@ function avatarCanvas(id, size = 56) {
 
 function buildMenu() {
   menu.replaceChildren();
-  menu.append(el('h1', { text: 'THE BIG DIG' }), el('p', { class: 'tag', text: 'Take turns digging for treasure. Share the key. Go deeper!' }));
+  menu.append(el('h1', { text: 'THE BIG DIG' }), el('p', { class: 'tag', text: 'Take turns digging for treasure. Share the key. Go deeper!' }),
+    el('button', { class: 'howto', type: 'button', text: '? HOW TO PLAY (power-ups, key, hazards)', onclick: () => openHelp('menu') }));
 
   const fsPlayers = el('fieldset', {}, el('legend', { text: 'How many players?' }));
   const r1 = el('div', { class: 'row' });
@@ -93,6 +99,38 @@ function buildMenu() {
   menu.append(el('button', { class: 'start', type: 'button', text: 'DIG IN!', onclick: startGame }));
 }
 
+// ---------- help ----------
+function openHelp(from, page = 0) {
+  help = { kind: 'help', from, page, hover: null, t: 0 };
+  if (from === 'menu') { menu.hidden = true; canvas.hidden = false; }
+  canvas.classList.remove('pointer');
+}
+function closeHelp() {
+  const from = help.from;
+  help = null;
+  canvas.classList.remove('pointer');
+  if (from === 'menu') { canvas.hidden = true; menu.hidden = false; }
+}
+function helpAction(b) {
+  if (b.id === 'close') closeHelp();
+  else if (b.id === 'more') { const pg = PAGE_INDEX[TIPS[help.item].page]; help = { ...help, kind: 'help', page: pg }; }
+  else if (b.id === 'page') help.page = b.page;
+  else if (b.id === 'prev') help.page = Math.max(0, help.page - 1);
+  else if (b.id === 'next') { if (help.page >= PAGES.length - 1) closeHelp(); else help.page += 1; }
+}
+function helpKey(k) {
+  if (help.kind === 'tip') { if (help.t < 0.6) return; if (k === 'Enter' || k === ' ' || k === 'Escape') closeHelp(); else if (k === 'h' || k === '?') helpAction({ id: 'more' }); return; }
+  if (k === 'Escape' || k === 'h' || k === '?') closeHelp();
+  else if (k === 'ArrowRight' || k === 'Enter' || k === ' ') helpAction({ id: 'next' });
+  else if (k === 'ArrowLeft') helpAction({ id: 'prev' });
+}
+// The first time someone digs up a power-up, a card explains it once.
+function powerupTip(item) {
+  if (seenTips.has(item) || !TIPS[item]) return;
+  seenTips.add(item);
+  help = { kind: 'tip', from: 'game', item, page: 0, hover: null, t: 0 };
+}
+
 // ---------- game flow ----------
 function startGame() {
   audio.unlock();
@@ -119,6 +157,7 @@ function toMenu() {
   screen = 'menu'; game = null; audio.stopMusic();
   canvas.hidden = true; menu.hidden = false;
   settings.seed = params.get('seed') ?? '';
+  help = null;
   buildMenu();
 }
 
@@ -182,7 +221,7 @@ function onEvents(events) {
       case 'gem': audio.sfx('gem'); burst(cx, cy, COLORS.gem, 16); floatText(cx, cy - 10, `+${e.amount}`, COLORS.gem); ui.moneyPop[e.player] = ui.t; showFound(e); break;
       case 'key': audio.sfx('key'); burst(cx, cy, COLORS.key, 16); showFound(e); break;
       case 'sand': audio.sfx('sand'); showFound(e); break;
-      case 'powerup': audio.sfx('powerup'); burst(cx, cy, '#ff9f1c', 12); showFound(e); break;
+      case 'powerup': audio.sfx('powerup'); burst(cx, cy, '#ff9f1c', 12); showFound(e); powerupTip(e.item); break;
       case 'locked': audio.sfx('locked'); showFound(e); break;
       case 'steal': {
         audio.sfx('steal');
@@ -271,14 +310,17 @@ function finishLevel() {
 const HANDLED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Enter', 'Escape']);
 
 window.addEventListener('keydown', (e) => {
-  if (screen === 'menu') return;
-  if (HANDLED.has(e.key)) e.preventDefault();
+  if (screen === 'menu' && !help) return;
+  if (HANDLED.has(e.key) || (help && e.key.startsWith('Arrow'))) e.preventDefault();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (help && k !== 'm' && k !== 'n' && k !== 'r') { if (!e.repeat) helpKey(k); return; }
   if (k === 'm') { settings.music = !settings.music; audio.setMusicOn(settings.music); if (ui) toast(settings.music ? 'Music on' : 'Music off', 1.5); return; }
   if (k === 'n') { settings.sound = !settings.sound; audio.setSfxOn(settings.sound); if (ui) toast(settings.sound ? 'Sounds on' : 'Sounds off', 1.5); return; }
   if (k === 'r' && ui) { settings.reduceMotion = !settings.reduceMotion; toast(settings.reduceMotion ? 'Calm mode on' : 'Calm mode off', 1.5); return; }
+  if (screen === 'menu') return;
   if (screen === 'award') { if (k === 'Enter' && !e.repeat) toMenu(); return; }
+  if ((k === 'h' || k === '?') && !e.repeat && !ui.confirmQuit) { openHelp('game'); return; }
   if (ui.confirmQuit) { if (k === 'Escape') toMenu(); else ui.confirmQuit = false; return; }
   if (k === 'Escape') { if (ui.aim) ui.aim = null; else ui.confirmQuit = true; return; }
   if (ui.anim || ui.descent) { skipAnimation(); if (k === ' ' || k === 'Enter') return; }
@@ -358,7 +400,7 @@ function buttonsNow() {
   if (screen === 'award') return [BTN.awardMenu];
   if (!ui) return [];
   if (ui.confirmQuit) return [BTN.quitYes, BTN.quitNo];
-  const list = [BTN.menu];
+  const list = [BTN.menu, BTN.help];
   if (game && game.phase === 'playing') {
     list.push(BTN.dig, BTN.steal, BTN.skip);
     ITEM_ORDER.forEach((item, j) => list.push({ ...itemRect(game.active, j), item, player: game.active }));
@@ -367,6 +409,12 @@ function buttonsNow() {
 }
 const busy = () => !!(ui && (ui.anim || ui.descent));
 canvas.addEventListener('mousemove', (e) => {
+  if (help) {
+    const pt = canvasPoint(e);
+    help.hover = helpButtons(help).find((b) => hitBtn(b, pt.x, pt.y)) ?? null;
+    canvas.classList.toggle('pointer', help.hover !== null);
+    return;
+  }
   if (!ui) return;
   const pt = canvasPoint(e);
   ui.hover = buttonsNow().find((b) => hitBtn(b, pt.x, pt.y)) ?? null;
@@ -375,6 +423,13 @@ canvas.addEventListener('mousemove', (e) => {
 });
 canvas.addEventListener('mouseleave', () => { if (ui) { ui.hover = null; ui.hoverTile = null; } });
 canvas.addEventListener('click', (e) => {
+  if (help) {
+    const pt = canvasPoint(e);
+    if (help.kind === 'tip' && help.t < 0.6) return; // so a fast double click cannot skip the tip
+    const hb = helpButtons(help).find((b) => !b.disabled && hitBtn(b, pt.x, pt.y));
+    if (hb) helpAction(hb);
+    return;
+  }
   if (!ui) return;
   const pt = canvasPoint(e);
   if (screen === 'game' && busy() && !ui.confirmQuit) { skipAnimation(); return; }
@@ -383,6 +438,7 @@ canvas.addEventListener('click', (e) => {
     if (b === BTN.awardMenu || b === BTN.quitYes) toMenu();
     else if (b === BTN.quitNo) ui.confirmQuit = false;
     else if (b === BTN.menu) ui.confirmQuit = true;
+    else if (b === BTN.help) openHelp('game');
     else if (b === BTN.dig) apply(dig(game));
     else if (b === BTN.steal) apply(steal(game));
     else if (b === BTN.skip) apply(pass(game));
@@ -414,7 +470,13 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (screen !== 'menu' && ui) {
+  if (help) {
+    help.t += dt;
+    ctx.clearRect(0, 0, W, H);
+    if (help.from === 'game' && ui && screen === 'game') drawGame(ctx, ui.anim ? ui.anim.view : game, ui);
+    else drawHelpBackdrop(ctx, help.t);
+    drawHelpOverlay(ctx, help, help.t);
+  } else if (screen !== 'menu' && ui) {
     ui.t += dt;
     stepAnimations(dt);
     for (const p of ui.particles) { p.x += p.vx * dt; p.y += p.vy * dt; if (!p.label) p.vy += 300 * dt; p.life -= dt; }
@@ -428,7 +490,7 @@ function frame(now) {
 }
 
 // Read-only hooks that let an automated browser test look at the game.
-window.__bigDig = { state: () => game, screen: () => screen };
+window.__bigDig = { state: () => game, screen: () => screen, help: () => (help ? help.kind : null) };
 
 buildMenu();
 requestAnimationFrame(frame);

@@ -21,6 +21,7 @@ npm run serve      # http://localhost:8080
 | P, or the SKIP button | End your turn without digging |
 | D / B / G, or click the power-up on your card | Detector / Bomb / Grappling hook (free, before you dig) |
 | S, or click the boots | Show how far the speed boots take you (orange squares). Press again to cancel. Boots are only used up if you walk to an orange square |
+| H, or the HELP button | How to play (pictures for every power-up and hazard). The game waits while it is open |
 | M / N | Music on or off / sounds on or off |
 | Esc (twice) | Stop the game |
 
