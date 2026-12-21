@@ -10,7 +10,7 @@ import { buildLadder, IMPOSSIBLE_MODS } from './biomes.js';
 export const RULES = {
   // Board size by number of players (cols x rows). More players need more room to run.
   boards: { 2: [7, 5], 3: [7, 5], 4: [9, 6] },
-  moveRange: 3, // steps per turn (orthogonal; a diagonal costs 2)
+  moveRange: 2, // steps per turn (orthogonal; a diagonal costs 2)
   bootsBonus: 2, // extra steps for one turn
   grappleSelf: 5, // pull yourself up to this many squares in a straight line
   grappleGrab: 3, // or grab the key from a holder up to this far away in a straight line
@@ -19,7 +19,7 @@ export const RULES = {
   gemValue: 5,
   lockedChestValue: 12,
   plainChestValue: 4,
-  stealProtectTurns: 2,
+  stealProtectTurns: 2, // the new holder's own next 2 turns
   // Weights for the tiles that are not the key or a chest.
   weights: { sand: 0.42, coin: 0.3, gem: 0.08, detector: 0.06, bomb: 0.06, boots: 0.04, grapple: 0.04 },
   // Safety net: a level that goes this many turns is reported as stuck by the simulator.
@@ -111,6 +111,7 @@ export function createGame({ seed, players, levels, stealCost }) {
     active: 0,
     steps: RULES.moveRange, // steps the active player still has this turn
     boosted: false, // boots used this turn
+    moved: false, // has the active player moved (or been pulled) this turn? Opening a chest needs a still turn
     holder: null,
     protect: 0,
     turn: 1, // turn number within this level
@@ -155,25 +156,40 @@ export function canDigTile(s, x, y, who = s.active) {
   return true;
 }
 
+// A revealed locked chest can only be opened by its key holder, and only after a turn spent
+// standing still on it: arrive on one turn, open it on a later turn. That gives rivals a reply.
+function chestNeedsRest(s, x, y, who) {
+  const t = s.tiles[idx(s, x, y)];
+  return t.kind === 'chest' && t.locked && t.revealed && s.holder === who && who === s.active && s.moved;
+}
+
 export function canDigHere(s, who = s.active) {
   const p = s.players[who].pos;
-  return !!p && canDigTile(s, p.x, p.y, who) && occupant(s, p.x, p.y, who) === -1;
+  return !!p && canDigTile(s, p.x, p.y, who) && occupant(s, p.x, p.y, who) === -1 && !chestNeedsRest(s, p.x, p.y, who);
 }
 
 // Every square the active player can walk to now (cost = steps used), with how many steps
 // each costs. You can walk THROUGH other players but not stop on them. Includes your own
 // square at cost 0.
-export function reachable(s, who = s.active) {
+// With `{ boots: true }` (and boots in the bag, not yet worn this turn) squares that only the
+// boots can reach are included too, flagged `boots: true`. Nothing is spent by asking.
+export function canUseBoots(s, who = s.active) {
+  return who === s.active && s.phase === 'playing' && s.players[who].inv.boots > 0 && !s.boosted;
+}
+
+export function reachable(s, who = s.active, opts = {}) {
   const out = [];
   const me = s.players[who].pos;
   if (!me) return out;
-  const budget = who === s.active ? s.steps : RULES.moveRange;
+  const base = who === s.active ? s.steps : RULES.moveRange;
+  const extra = opts.boots && canUseBoots(s, who) ? RULES.bootsBonus : 0;
+  const budget = base + extra;
   for (let y = 0; y < s.rows; y++) {
     for (let x = 0; x < s.cols; x++) {
       const cost = manhattan(me, { x, y });
       if (cost > budget) continue;
       if (cost > 0 && occupant(s, x, y, who) !== -1) continue;
-      out.push({ x, y, cost });
+      out.push(cost > base ? { x, y, cost, boots: true } : { x, y, cost });
     }
   }
   return out;
@@ -204,7 +220,14 @@ export function stealSpots(s, who = s.active) {
 
 // Squares the active player can dig after walking there (not counting steals).
 export function digSquares(s, who = s.active) {
-  return reachable(s, who).filter((r) => canDigTile(s, r.x, r.y, who));
+  const me = s.players[who].pos;
+  return reachable(s, who).filter((r) => {
+    if (!canDigTile(s, r.x, r.y, who)) return false;
+    // The key holder cannot walk onto a found chest and open it the same turn.
+    const t = s.tiles[idx(s, r.x, r.y)];
+    if (t.kind === 'chest' && t.locked && t.revealed && s.holder === who && !(r.x === me.x && r.y === me.y)) return false;
+    return true;
+  });
 }
 
 // Hook targets: straight-line squares for the pull, and the holder if grabbing is possible.
@@ -240,7 +263,9 @@ function hasPurpose(s, who) {
 // player who has nothing to do.
 function endTurn(s, stoleThisTurn) {
   let protect = s.protect;
-  if (!stoleThisTurn && protect > 0) protect -= 1;
+  // Protection counts the HOLDER'S OWN turns (not everybody's), so a thief always gets a walk
+  // to the chest plus a dig turn before the key can be taken back, however many players there are.
+  if (!stoleThisTurn && protect > 0 && s.active === s.holder) protect -= 1;
   const next = {
     ...s,
     protect,
@@ -256,7 +281,7 @@ function endTurn(s, stoleThisTurn) {
 function settleTurn(s) {
   let cur = s;
   for (let guard = 0; guard < cur.players.length; guard++) {
-    cur = { ...cur, steps: RULES.moveRange, boosted: false };
+    cur = { ...cur, steps: RULES.moveRange, boosted: false, moved: false };
     if (hasPurpose(cur, cur.active)) {
       return { ...cur, events: [...cur.events, { type: 'turn', player: cur.active }] };
     }
@@ -288,7 +313,8 @@ function fresh(s) {
 // ---------- actions ----------
 
 // Walk to (x, y). Costs the distance in steps (a diagonal costs 2). Can pass through players.
-export function moveTo(s, x, y) {
+// Pass `{ boots: true }` to wear your boots for a move that is too far without them.
+export function moveTo(s, x, y, opts = {}) {
   if (s.phase !== 'playing') return s;
   if (!inBounds(s, x, y)) return blocked(s, 'off-board');
   const me = s.players[s.active];
@@ -296,22 +322,32 @@ export function moveTo(s, x, y) {
   const cost = manhattan(from, { x, y });
   if (cost === 0) return fresh(s);
   if (occupant(s, x, y) !== -1) return blocked(s, 'occupied');
-  if (cost > s.steps) return blocked(s, 'too-far');
-  const ns = { ...fresh(s), steps: s.steps - cost, hint: null };
-  ns.players = setPlayer(ns, s.active, (p) => { p.pos = { x, y }; p.stats.steps += cost; });
-  ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: pathTo(from, { x, y }) }];
+  let steps = s.steps;
+  let wearing = false;
+  if (cost > steps) {
+    if (!(opts.boots && canUseBoots(s) && cost <= steps + RULES.bootsBonus)) return blocked(s, 'too-far');
+    steps += RULES.bootsBonus;
+    wearing = true;
+  }
+  const ns = { ...fresh(s), steps: steps - cost, hint: null, moved: true };
+  ns.players = setPlayer(ns, s.active, (p) => {
+    p.pos = { x, y }; p.stats.steps += cost;
+    if (wearing) { p.inv.boots -= 1; p.stats.powerups += 1; p.stats.boots += 1; }
+  });
+  if (wearing) ns.boosted = true;
+  ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: pathTo(from, { x, y }), boots: wearing }];
   return maybeAutoEnd(ns);
 }
 
 // One keyboard step. Stepping onto another player hops over them (costs 2) if the square
 // behind is free.
-export function step(s, dx, dy) {
+export function step(s, dx, dy, opts = {}) {
   if (s.phase !== 'playing') return s;
   const p = s.players[s.active].pos;
   let x = p.x + dx, y = p.y + dy;
   if (!inBounds(s, x, y)) return blocked(s, 'off-board');
   if (occupant(s, x, y) !== -1) { x += dx; y += dy; if (!inBounds(s, x, y)) return blocked(s, 'occupied'); }
-  return moveTo(s, x, y);
+  return moveTo(s, x, y, opts);
 }
 
 // Apply what a dug tile holds to player i (not chests; those end the level).
@@ -334,15 +370,16 @@ export function dig(s) {
   const t = s.tiles[i];
   if (t.dug) return blocked(s, 'already-dug');
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder !== me) return blocked(s, 'locked');
+  if (t.kind === 'chest' && t.locked && t.revealed && s.holder === me && s.moved) return blocked(s, 'chest-needs-rest');
 
   let ns = { ...fresh(s) };
   ns.players = setPlayer(ns, me, (p) => { p.stats.digs += 1; });
 
   if (t.kind === 'chest') {
-    if (t.locked && s.holder !== me) {
+    if (t.locked && (s.holder !== me || !t.revealed)) {
       // Found a locked chest without the key: it is revealed, the dig is spent.
       ns.tiles = setTile(ns, i, { revealed: true });
-      ns.events = [{ type: 'dig', player: me, x, y }, { type: 'locked', player: me, x, y }];
+      ns.events = [{ type: 'dig', player: me, x, y }, { type: 'locked', player: me, x, y, holder: s.holder === me }];
       return endTurn(ns, false);
     }
     // Open the chest: the level ends.
@@ -423,6 +460,7 @@ export function grapple(s, x, y) {
   if (d > RULES.grappleSelf) return blocked(s, 'too-far');
   const ns = spend(fresh(s));
   ns.players = setPlayer(ns, me, (p) => { p.pos = { x, y }; });
+  ns.moved = true;
   ns.hint = null;
   ns.events = [{ type: 'grapple', player: me, mode: 'pull', from: { ...here }, to: { x, y } }];
   return maybeAutoEnd(ns);

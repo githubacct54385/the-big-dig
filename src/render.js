@@ -366,7 +366,7 @@ function drawGuides(ctx, s, ui) {
   const me = s.active;
   const col = PLAYER_COLORS[me];
   const here = s.players[me].pos;
-  const g = guides(s);
+  const g = guides(s, !!ui.boots);
   const aim = ui.aim === 'grapple' && s.players[me].inv.grapple > 0;
 
   // The key holder's steal zone (everyone sees it, so the holder knows when to run).
@@ -407,6 +407,7 @@ function drawGuides(ctx, s, ui) {
   }
 
   const reach = new Map(g.reach.map((q) => [q.y * s.cols + q.x, q.cost]));
+  const bootsOnly = new Set(g.reach.filter((q) => q.boots).map((q) => q.y * s.cols + q.x));
   const stealSet = new Set(g.steals.map((q) => q.y * s.cols + q.x));
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
     const i = y * s.cols + x, r = tileRect(s, x, y);
@@ -414,8 +415,9 @@ function drawGuides(ctx, s, ui) {
     rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14);
     if (cost === undefined) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); continue; }
     if (cost === 0) continue;
-    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
-    ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
+    const bo = bootsOnly.has(i);
+    ctx.fillStyle = bo ? 'rgba(255,159,28,0.38)' : 'rgba(255,255,255,0.2)'; ctx.fill();
+    ctx.save(); ctx.setLineDash(bo ? [3, 5] : [8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = bo ? '#ff9f1c' : col; ctx.stroke(); ctx.restore();
     // Step cost badge (shape and number, not just color).
     ctx.beginPath(); ctx.arc(r.x + 17, r.y + 17, 12, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
     text(ctx, String(cost), r.x + 17, r.y + 18, { size: 15, weight: 900, color: '#111', align: 'center' });
@@ -555,7 +557,7 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
     ctx.globalAlpha = own ? 1 : 0.35;
     drawIcon(ctx, kind, sr.x + 18, sr.y + 17, 26);
     text(ctx, `x${p.inv[kind]}`, sr.x + 36, sr.y + 17, { size: 17, color: '#fff' });
-    text(ctx, ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
+    text(ctx, kind === 'boots' && active && ui.boots ? 'Boots ON' : ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
     // Key chip: the letter to press.
     rr(ctx, sr.x + sr.w - 21, sr.y + sr.h - 19, 16, 15, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
     text(ctx, ITEM_INFO[kind].key.toUpperCase(), sr.x + sr.w - 13, sr.y + sr.h - 11, { size: 11, weight: 900, color: '#111', align: 'center' });

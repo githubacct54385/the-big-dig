@@ -1,13 +1,13 @@
 // Pure helpers that decide what the screen should tell the active player (prompts, which
 // actions are possible, where a hook can go). No DOM, canvas or clock, so they can be tested.
-import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets } from './logic.js';
+import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets, canUseBoots } from './logic.js';
 
 // Order matters: this is the order of the power-up slots on a player card.
 export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple'];
 export const ITEM_INFO = {
   detector: { label: 'Detector', key: 'd', prompt: 'Press D to use the Metal Detector!' },
   bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
-  boots: { label: 'Boots', key: 's', prompt: 'Press S for speed boots: +2 steps!' },
+  boots: { label: 'Boots', key: 's', prompt: 'Press S to see how far the boots take you!' },
   grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
 };
 
@@ -15,7 +15,7 @@ export const ITEM_INFO = {
 export function itemUsable(s, item, who = s.active) {
   if (s.phase !== 'playing' || who !== s.active) return false;
   if (s.players[who].inv[item] < 1) return false;
-  if (item === 'boots') return !s.boosted;
+  if (item === 'boots') return canUseBoots(s, who);
   if (item === 'grapple') {
     const t = grappleTargets(s, who);
     return t.pulls.length + t.grab.length > 0;
@@ -55,6 +55,9 @@ export function turnPrompt(s) {
   if (a.steal.enabled) return { title: 'You can STEAL the key!', sub: 'Press T or click Steal.' };
   if (a.dig.enabled) return { title: 'Dig where you stand!', sub: `${steps}. Press Space or click Dig here.` };
   const standing = s.tiles[s.players[s.active].pos.y * s.cols + s.players[s.active].pos.x];
+  const here = s.players[s.active].pos;
+  const ht = s.tiles[here.y * s.cols + here.x];
+  if (s.holder === s.active && ht.kind === 'chest' && ht.locked && ht.revealed && s.moved) return { title: 'Your chest is here!', sub: 'Skip now (P). Dig here next turn to open it.' };
   if (left > 0) return { title: 'Move to a bright square', sub: standing.dug ? `${steps}. Already dug here: find a fresh square.` : `${steps}. Click a square or use the arrows.` };
   return { title: 'No dig here', sub: 'Press P or click Skip to end your turn.' };
 }
@@ -82,9 +85,10 @@ export function grappleDirection(s, dx, dy, who = s.active) {
 }
 
 // Squares to light up for each kind of help, for the renderer.
-export function guides(s) {
+// With `bootsPreview` on, the squares only the boots can reach are included (flagged `boots`).
+export function guides(s, bootsPreview = false) {
   return {
-    reach: reachable(s),
+    reach: reachable(s, s.active, { boots: bootsPreview }),
     digs: digSquares(s),
     steals: stealSpots(s),
     hook: grappleTargets(s),

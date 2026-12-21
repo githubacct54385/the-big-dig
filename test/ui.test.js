@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, moveTo, dig, step } from '../src/logic.js';
+import { createGame, moveTo, dig, step, RULES } from '../src/logic.js';
 import { actionState, turnPrompt, itemPrompt, itemUsable, usableItems, grappleDirection, guides, ITEM_INFO } from '../src/ui.js';
 
 const mk = (n = 2) => createGame({ seed: 11, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i })), levels: 5, stealCost: 0 });
@@ -11,11 +11,11 @@ test('at the start you cannot dig (the start pad is already dug) and are told to
   assert.equal(actionState(s).dig.enabled, false);
   assert.equal(actionState(s).steal.enabled, false);
   assert.match(turnPrompt(s).title, /Move/);
-  assert.match(turnPrompt(s).sub, /3 steps left/);
+  assert.match(turnPrompt(s).sub, /2 steps left/);
 });
 
 test('after moving onto a fresh square the prompt says to dig', () => {
-  const s = moveTo(mk(), 2, 2);
+  const s = moveTo(mk(), 1, 2);
   assert.equal(actionState(s).dig.enabled, true);
   assert.match(turnPrompt(s).title, /Dig/);
   assert.match(turnPrompt(s).sub, /1 step left/);
@@ -59,8 +59,8 @@ test('hook with nowhere to go is not offered; aim by arrow key picks the farthes
 test('guides light up exactly the squares reachable within the steps left', () => {
   let s = mk();
   const g = guides(s);
-  assert.ok(g.reach.every((r) => r.cost <= 3));
+  assert.ok(g.reach.every((r) => r.cost <= RULES.moveRange));
   s = step(s, 1, 0);
-  assert.ok(guides(s).reach.every((r) => r.cost <= 2));
+  assert.ok(guides(s).reach.every((r) => r.cost <= RULES.moveRange - 1));
   assert.equal(dig(s).active, 1);
 });

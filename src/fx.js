@@ -40,7 +40,9 @@ export function foundMessage(e, name) {
     case 'key': return { icon: 'key', tone: 'gold', title: 'You found the KEY!', sub: `${name} can open the locked chest` };
     case 'sand': return { icon: 'sand', tone: 'plain', title: 'Just sand!', sub: 'Better luck next time' };
     case 'powerup': return POWERUP_MESSAGES[e.item] ?? null;
-    case 'locked': return { icon: 'lockedChest', tone: 'purple', title: 'A locked chest!', sub: 'Somebody needs the key' };
+    case 'locked': return e.holder
+      ? { icon: 'lockedChest', tone: 'purple', title: 'Your chest!', sub: 'Stay put. Dig here next turn to open it' }
+      : { icon: 'lockedChest', tone: 'purple', title: 'A locked chest!', sub: 'Somebody needs the key' };
     case 'chest': return { icon: 'chest', tone: 'gold', title: `TREASURE! ${plural(e.value, 'coin')}!`, sub: `${name} opened the chest` };
     default: return null;
   }
