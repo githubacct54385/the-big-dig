@@ -1,9 +1,9 @@
 // Bot playtests. Usage:
 //   node scripts/playtest.js [--games 10000] [--levels 10] [--json out.json]
-//   node scripts/playtest.js --tune [--games 2000]     (compares move range, board size, steal range)
+//   node scripts/playtest.js --tune [--games 2000]     (compares move range, hazards, board size, steal range)
 import { writeFileSync } from 'node:fs';
 import { playGame } from '../src/sim.js';
-import { RULES } from '../src/logic.js';
+import { RULES, generateLevel, boardSize, startPositions, turnDistance, canStandOn } from '../src/logic.js';
 
 const args = process.argv.slice(2);
 const arg = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
@@ -42,16 +42,41 @@ function run(players, stealCost, bots, games, seedBase) {
   return r;
 }
 
+// Level audit: every level of every board must keep all open squares reachable, with nothing
+// valuable under a boulder or sinkhole. Counts levels that break the rule (must be 0).
+function auditLevels(seeds = 400) {
+  let bad = 0, levels = 0, hazards = 0;
+  for (const players of [2, 3, 4]) {
+    const { cols, rows } = boardSize(players);
+    for (let seed = 0; seed < seeds; seed++) for (let level = 0; level < LEVELS; level++) {
+      const { tiles, terrain } = generateLevel(seed, level, 'stone', players);
+      levels += 1; hazards += terrain.filter(Boolean).length;
+      const g = { cols, rows, terrain, tiles, players: [], phase: 'playing' };
+      const starts = startPositions(cols, rows, players);
+      let ok = true;
+      for (const st of starts) {
+        const d = turnDistance(g, st);
+        terrain.forEach((k, i) => { if (canStandOn(g, i % cols, Math.floor(i / cols)) && !d.has(i)) ok = false; });
+      }
+      terrain.forEach((k, i) => { if (k && k !== 'mud' && tiles[i].kind !== 'sand') ok = false; });
+      tiles.forEach((t, i) => { if ((t.kind === 'key' || t.kind === 'chest') && !canStandOn({ cols, rows, terrain }, i % cols, Math.floor(i / cols))) ok = false; });
+      if (!ok) bad += 1;
+    }
+  }
+  return { levels, hazards, bad };
+}
+
 const pct = (x) => (100 * x).toFixed(1) + '%';
 const results = [];
 
 if (args.includes('--tune')) {
   // Knobs: move range, board size for 4 players, steal range. Random bots, 3 and 4 players.
-  const base = { moveRange: RULES.moveRange, stealRange: RULES.stealRange, b4: [...RULES.boards[4]], b3: [...RULES.boards[3]] };
+  const base = { hazards: { ...RULES.hazards }, moveRange: RULES.moveRange, stealRange: RULES.stealRange, b4: [...RULES.boards[4]], b3: [...RULES.boards[3]] };
   const variants = [
-    ['move 3 (chosen)', () => {}],
+    ['move 2 (chosen)', () => {}],
+    ['move 3 (old)', () => { RULES.moveRange = 3; }],
     ['move 4', () => { RULES.moveRange = 4; }],
-    ['move 2', () => { RULES.moveRange = 2; }],
+    ['no hazards', () => { RULES.hazards = { ...RULES.hazards, rock: 0, mud: 0, hole: 0, extraFromLevel: 99, extra4p: 0 }; }],
     ['steal range 2', () => { RULES.stealRange = 2; }],
     ['4p board 7x5', () => { RULES.boards[4] = [7, 5]; }],
     ['4p board 8x6', () => { RULES.boards[4] = [8, 6]; }],
@@ -60,7 +85,7 @@ if (args.includes('--tune')) {
   console.log(`Tuning: ${GAMES} games per cell, ${LEVELS} levels, free steal, all-greedy bots (skilled play)\n`);
   console.log('variant            players  turns  steals  1st-win  worst-seat-gap  max-dry  endless  stuck');
   for (const [name, apply] of variants) {
-    RULES.moveRange = base.moveRange; RULES.stealRange = base.stealRange; RULES.boards[4] = [...base.b4]; RULES.boards[3] = [...base.b3];
+    RULES.hazards = base.hazards; RULES.moveRange = base.moveRange; RULES.stealRange = base.stealRange; RULES.boards[4] = [...base.b4]; RULES.boards[3] = [...base.b3];
     apply();
     for (const players of [2, 3, 4]) {
       const r = run(players, 0, new Array(players).fill('greedy'), GAMES, 700000);
@@ -69,7 +94,11 @@ if (args.includes('--tune')) {
     }
   }
 } else {
-  console.log(`Bot playtests: ${GAMES} games per row, ${LEVELS} levels, move ${RULES.moveRange}, steal range ${RULES.stealRange}\n`);
+  console.log(`Bot playtests: ${GAMES} games per row, ${LEVELS} levels, move ${RULES.moveRange}, steal range ${RULES.stealRange}, hazards on\n`);
+  const audit = auditLevels();
+  console.log(`Level audit: ${audit.levels} levels, ${audit.hazards} hazard squares, ${audit.bad} levels with an unreachable square or buried treasure.\n`);
+  if (audit.bad) { console.error('PLAYTEST FAILED: unreachable squares'); process.exit(1); }
+  results.push({ kind: 'audit', ...audit });
   console.log('players steal  bots           1st-win  expected  seat win rates          steals  turns  coins   stuck  chases  max-dry  protect-breaks  PASS');
   for (const players of [2, 3, 4]) {
     for (const stealCost of [0, 2]) {
@@ -99,7 +128,7 @@ if (out) writeFileSync(out, JSON.stringify(results, null, 2));
 // Exit code: stuck games, endless chases and broken steal protection always fail the run.
 // Fairness rows only fail with enough games for the numbers to mean something (noise is ~2 points at 500 games).
 if (!args.includes('--tune')) {
-  const rows = results.filter((r) => r.kind !== 'skill');
+  const rows = results.filter((r) => r.kind !== 'skill' && r.kind !== 'audit');
   const hard = rows.filter((r) => !r.pass.noStuck || !r.pass.noEndlessChase || !r.pass.protection);
   const soft = GAMES >= 5000 ? rows.filter((r) => !r.pass.firstPlayer || !r.pass.everySeat) : [];
   const skillBad = results.filter((r) => r.kind === 'skill' && (r.allGreedy.stuck || r.allGreedy.chases || r.allGreedy.protect));

@@ -3,7 +3,7 @@
 // A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
 import {
   moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
-  canStealFrom, reachable, visibleKind, canDigTile, RULES,
+  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, RULES,
 } from './logic.js';
 
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -17,17 +17,25 @@ function finish(cur) {
   return pass(cur);
 }
 
-// Walk to the reachable square closest to `target` (ties: fewest steps), then finish.
+// Walk to the reachable square closest to `target` (real walking cost, around boulders and
+// through mud; ties: fewest steps), then finish. If nothing is closer than where we stand, we
+// shuffle sideways on a tie (rotating by turn number) so a bot never freezes behind mud or a hole.
 function approach(cur, target) {
   const me = cur.active;
   const here = cur.players[me].pos;
-  let best = null;
-  for (const r of reachable(cur)) {
-    const d = dist(r, target);
-    if (!best || d < best.d || (d === best.d && r.cost < best.cost)) best = { ...r, d };
+  const wd = walkDistance(cur, target);
+  const td = turnDistance(cur, target);
+  const dd = (r) => (td.get(r.y * cur.cols + r.x) ?? 99) * 100 + (wd.get(r.y * cur.cols + r.x) ?? 99);
+  const own = dd(here);
+  const opts = reachable(cur).filter((r) => r.x !== here.x || r.y !== here.y);
+  opts.sort((a, b) => dd(a) - dd(b) || a.cost - b.cost);
+  let best = opts[0] && dd(opts[0]) < own ? opts[0] : null;
+  if (!best) {
+    const ties = opts.filter((r) => dd(r) === own);
+    if (ties.length) best = ties[cur.turn % ties.length];
   }
   let next = cur;
-  if (best && (best.x !== here.x || best.y !== here.y)) next = moveTo(cur, best.x, best.y);
+  if (best) next = moveTo(cur, best.x, best.y);
   return turnOver(next, me) ? next : finish(next);
 }
 
@@ -75,6 +83,9 @@ function randomTurn(s, rng) {
 }
 
 function greedyTurn(s, rng) {
+  // Stalemate breaker: after a long stretch with no digging (boulders, holes and a blocker can
+  // pin two careful players in place), wander like a random player until somebody digs.
+  if (s.idle >= 8) return randomTurn(s, rng);
   let cur = s;
   const me = cur.active;
   const find = (pred) => {
@@ -162,9 +173,10 @@ function greedyTurn(s, rng) {
     // Nothing to dig in reach: walk toward the nearest square we could dig.
     let near = null;
     const here = cur.players[me].pos;
+    const wdHere = walkDistance(cur, here), tdHere = turnDistance(cur, here);
     for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) {
       if (!canDigTile(cur, x, y)) continue;
-      const d = dist(here, { x, y });
+      const d = (tdHere.get(y * cur.cols + x) ?? 99) * 100 + (wdHere.get(y * cur.cols + x) ?? 99);
       if (!near || d < near.d) near = { x, y, d };
     }
     return near ? approach(cur, near) : pass(cur);

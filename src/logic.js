@@ -20,6 +20,10 @@ export const RULES = {
   lockedChestValue: 12,
   plainChestValue: 4,
   stealProtectTurns: 2, // the new holder's own next 2 turns
+  // Hazards (no damage, nothing is ever lost): rocks block the way until a bomb breaks them,
+  // mud costs 2 steps to enter, sinkholes can be walked over but never stopped on.
+  hazards: { rock: 2, mud: 2, hole: 2, extraFromLevel: 3, extra4p: 1 },
+  mudCost: 2,
   // Weights for the tiles that are not the key or a chest.
   weights: { sand: 0.42, coin: 0.3, gem: 0.08, detector: 0.06, bomb: 0.06, boots: 0.04, grapple: 0.04 },
   // Safety net: a level that goes this many turns is reported as stuck by the simulator.
@@ -54,7 +58,46 @@ export function startPositions(cols, rows, n) {
   return [{ x: 0, y: 0 }, { x: cols - 1, y: rows - 1 }, { x: cols - 1, y: 0 }, { x: 0, y: rows - 1 }];
 }
 
-export function generateLevel(seed, levelIndex, biome, playerCount = 2) {
+export const TERRAIN = ['rock', 'mud', 'hole'];
+
+// Can a player, taking turns of `moveRange` steps and stopping only on squares they may stand
+// on, get from `start` to EVERY standable square? (Rocks block, mud costs extra, holes can be
+// crossed but not stopped on.) This is stricter than "the open squares touch each other": two
+// holes in a row can wall off a corner that needs a 3-step walk.
+function everyStopReachable(cols, rows, terrain, startList) {
+  return startList.every((st) => reachesAll(cols, rows, terrain, st));
+}
+
+function reachesAll(cols, rows, terrain, start) {
+  const n = cols * rows, R = RULES.moveRange;
+  const stand = (i) => terrain[i] !== 'rock' && terrain[i] !== 'hole';
+  const enter = (i) => (terrain[i] === 'rock' ? Infinity : terrain[i] === 'mud' ? RULES.mudCost : 1);
+  const seen = new Uint8Array(n);
+  const dist = new Int16Array(n);
+  const queue = [start];
+  seen[start] = 1;
+  const total = terrain.reduce((a, _, i) => a + (stand(i) ? 1 : 0), 0);
+  let found = 1;
+  for (let h = 0; h < queue.length; h++) {
+    const u = queue[h];
+    dist.fill(99);
+    dist[u] = 0;
+    const work = [u];
+    for (let w = 0; w < work.length; w++) {
+      const i = work[w], x = i % cols, y = (i - x) / cols;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const j = ny * cols + nx, c = dist[i] + enter(j);
+        if (c <= R && c < dist[j]) { dist[j] = c; work.push(j); }
+      }
+    }
+    for (const j of work) if (!seen[j] && stand(j)) { seen[j] = 1; found += 1; queue.push(j); }
+  }
+  return found === total;
+}
+
+export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards = true) {
   const rng = makeRng(mixSeed(seed, levelIndex + 1, 0x1e7e1));
   const { cols, rows } = boardSize(playerCount);
   const { weights } = RULES;
@@ -79,26 +122,49 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2) {
     tiles[order[i]] = mk(kind);
   }
   const mod = biome === 'impossible' ? rng.pick(IMPOSSIBLE_MODS) : null;
-  return { tiles, mod };
+  // Hazards go on ordinary squares only (never the start pads, the key or a chest). Rocks and
+  // sinkholes hold nothing, so no treasure is ever lost; a rock is only placed where every
+  // other square can still be reached.
+  const terrain = new Array(n).fill(null);
+  const startIdx = [...starts];
+  if (hazards) {
+    const h = RULES.hazards;
+    const extra = levelIndex >= h.extraFromLevel ? 1 : 0;
+    const counts = { rock: h.rock + extra + (playerCount === 4 ? h.extra4p : 0), mud: h.mud + extra, hole: h.hole + extra };
+    const pool = rng.shuffle(order.slice(3));
+    for (const kind of TERRAIN) {
+      let left = counts[kind];
+      for (let k = 0; k < pool.length && left > 0; k++) {
+        const i = pool[k];
+        if (terrain[i]) continue;
+        terrain[i] = kind;
+        if (!everyStopReachable(cols, rows, terrain, startIdx)) { terrain[i] = null; continue; }
+        if (kind !== 'mud') tiles[i] = mk('sand');
+        left -= 1;
+      }
+    }
+  }
+  return { tiles, mod, terrain };
 }
 
-export function createGame({ seed, players, levels, stealCost }) {
+export function createGame({ seed, players, levels, stealCost, hazards = true }) {
   if (!Number.isInteger(seed)) throw new TypeError('seed must be an integer');
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new RangeError('2 to 4 players');
   if (!STEAL_COSTS.includes(stealCost)) throw new RangeError('stealCost must be 0 or 2');
   const ladder = buildLadder(seed, levels);
   const { cols, rows } = boardSize(players.length);
-  const { tiles, mod } = generateLevel(seed, 0, ladder[0], players.length);
+  const { tiles, mod, terrain } = generateLevel(seed, 0, ladder[0], players.length, hazards);
   const starts = startPositions(cols, rows, players.length);
   return {
     seed,
     cols,
     rows,
-    cfg: { levels, stealCost, playerCount: players.length },
+    cfg: { levels, stealCost, playerCount: players.length, hazards },
     ladder,
     levelIndex: 0,
     phase: 'playing', // playing | levelEnd | gameOver
     tiles,
+    terrain,
     mod,
     players: players.map((p, i) => ({
       name: p.name || `Player ${i + 1}`,
@@ -111,6 +177,7 @@ export function createGame({ seed, players, levels, stealCost }) {
     active: 0,
     steps: RULES.moveRange, // steps the active player still has this turn
     boosted: false, // boots used this turn
+    idle: 0, // turns in a row that ended without anybody digging (bots use it to break a stalemate)
     moved: false, // has the active player moved (or been pulled) this turn? Opening a chest needs a still turn
     holder: null,
     protect: 0,
@@ -147,9 +214,92 @@ export function occupant(s, x, y, who = s.active) {
   return s.players.findIndex((p, i) => i !== who && p.pos && p.pos.x === x && p.pos.y === y);
 }
 
+export const terrainAt = (s, x, y) => (s.terrain ? s.terrain[idx(s, x, y)] : null);
+// Squares you can stop on: not a rock, not a sinkhole.
+export const canStandOn = (s, x, y) => inBounds(s, x, y) && !['rock', 'hole'].includes(terrainAt(s, x, y));
+const enterCost = (s, x, y) => {
+  const t = terrainAt(s, x, y);
+  return t === 'rock' ? Infinity : t === 'mud' ? RULES.mudCost : 1;
+};
+
+// Cheapest walk (in steps) from `from` to every square within `budget`: rocks block, mud costs
+// more, players and sinkholes can be crossed. Returns Map(index -> { cost, prev }).
+export function routes(s, from, budget) {
+  const best = new Map([[idx(s, from.x, from.y), { cost: 0, prev: -1 }]]);
+  const todo = [idx(s, from.x, from.y)];
+  while (todo.length) {
+    todo.sort((a, b) => best.get(a).cost - best.get(b).cost);
+    const i = todo.shift();
+    const c = best.get(i).cost, x = i % s.cols, y = (i - x) / s.cols;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!inBounds(s, nx, ny)) continue;
+      const nc = c + enterCost(s, nx, ny), j = idx(s, nx, ny);
+      if (nc > budget) continue;
+      if (!best.has(j) || nc < best.get(j).cost) { best.set(j, { cost: nc, prev: i }); todo.push(j); }
+    }
+  }
+  return best;
+}
+
+// The squares walked through, in order, to get to (x, y) by the cheapest route.
+export function routePath(s, from, x, y, budget = Infinity) {
+  const r = routes(s, from, budget);
+  const out = [];
+  let i = idx(s, x, y);
+  if (!r.has(i)) return out;
+  while (i !== idx(s, from.x, from.y)) { out.unshift({ x: i % s.cols, y: (i - (i % s.cols)) / s.cols }); i = r.get(i).prev; }
+  return out;
+}
+
+// Steps needed to walk from every square to `target`, around rocks and through mud. For bots.
+export function walkDistance(s, target) {
+  const d = new Map([[idx(s, target.x, target.y), 0]]);
+  const todo = [idx(s, target.x, target.y)];
+  while (todo.length) {
+    todo.sort((a, b) => d.get(a) - d.get(b));
+    const i = todo.shift(), x = i % s.cols, y = (i - x) / s.cols;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!inBounds(s, nx, ny) || terrainAt(s, nx, ny) === 'rock') continue;
+      const j = idx(s, nx, ny), nd = d.get(i) + enterCost(s, x, y);
+      if (!d.has(j) || nd < d.get(j)) { d.set(j, nd); todo.push(j); }
+    }
+  }
+  return d;
+}
+
+// How many whole turns (of `moveRange` steps) it takes to get from every square to `target`,
+// stopping only on squares you may stand on. For bots, so they plan around holes, rocks and mud.
+const stopGraphs = new WeakMap();
+export function turnDistance(s, target) {
+  let g = s.terrain ? stopGraphs.get(s.terrain) : null;
+  if (!g) {
+    g = new Map();
+    for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
+      if (!canStandOn(s, x, y)) continue;
+      const out = [];
+      for (const [i, { cost }] of routes(s, { x, y }, RULES.moveRange)) {
+        const tx = i % s.cols, ty = (i - tx) / s.cols;
+        if (cost > 0 && canStandOn(s, tx, ty)) out.push(i);
+      }
+      g.set(idx(s, x, y), out);
+    }
+    if (s.terrain) stopGraphs.set(s.terrain, g);
+  }
+  const d = new Map([[idx(s, target.x, target.y), 0]]);
+  const q = [idx(s, target.x, target.y)];
+  while (q.length) {
+    const i = q.shift();
+    for (const j of g.get(i) ?? []) if (!d.has(j)) { d.set(j, d.get(i) + 1); q.push(j); }
+  }
+  return d;
+}
+
 // Can this player dig this tile (ignoring where they are standing)?
 export function canDigTile(s, x, y, who = s.active) {
   if (!inBounds(s, x, y)) return false;
+  if (!canStandOn(s, x, y)) return false;
   const t = s.tiles[idx(s, x, y)];
   if (t.dug) return false;
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder !== who) return false;
@@ -183,16 +333,14 @@ export function reachable(s, who = s.active, opts = {}) {
   if (!me) return out;
   const base = who === s.active ? s.steps : RULES.moveRange;
   const extra = opts.boots && canUseBoots(s, who) ? RULES.bootsBonus : 0;
-  const budget = base + extra;
-  for (let y = 0; y < s.rows; y++) {
-    for (let x = 0; x < s.cols; x++) {
-      const cost = manhattan(me, { x, y });
-      if (cost > budget) continue;
-      if (cost > 0 && occupant(s, x, y, who) !== -1) continue;
-      out.push(cost > base ? { x, y, cost, boots: true } : { x, y, cost });
-    }
+  const r = routes(s, me, base + extra);
+  for (const [i, { cost }] of r) {
+    const x = i % s.cols, y = (i - x) / s.cols;
+    if (!canStandOn(s, x, y)) continue;
+    if (cost > 0 && occupant(s, x, y, who) !== -1) continue;
+    out.push(cost > base ? { x, y, cost, boots: true } : { x, y, cost });
   }
-  return out;
+  return out.sort((a, b) => idx(s, a.x, a.y) - idx(s, b.x, b.y));
 }
 
 // A walking route: along the row, then along the column. Walks through players.
@@ -230,6 +378,17 @@ export function digSquares(s, who = s.active) {
   });
 }
 
+// No rock between two squares in a straight line (the hook cannot fly through a boulder).
+function lineClear(s, a, b) {
+  const dx = Math.sign(b.x - a.x), dy = Math.sign(b.y - a.y);
+  let x = a.x + dx, y = a.y + dy;
+  while (x !== b.x || y !== b.y) {
+    if (terrainAt(s, x, y) === 'rock') return false;
+    x += dx; y += dy;
+  }
+  return terrainAt(s, b.x, b.y) !== 'rock';
+}
+
 // Hook targets: straight-line squares for the pull, and the holder if grabbing is possible.
 export function grappleTargets(s, who = s.active) {
   const me = s.players[who].pos;
@@ -239,7 +398,7 @@ export function grappleTargets(s, who = s.active) {
     for (let x = 0; x < s.cols; x++) {
       if ((x !== me.x && y !== me.y) || (x === me.x && y === me.y)) continue;
       const d = manhattan(me, { x, y });
-      if (d <= RULES.grappleSelf && occupant(s, x, y, who) === -1) pulls.push({ x, y, cost: d });
+      if (d <= RULES.grappleSelf && occupant(s, x, y, who) === -1 && canStandOn(s, x, y) && lineClear(s, me, { x, y })) pulls.push({ x, y, cost: d });
     }
   }
   if (s.holder !== null && s.holder !== who && s.protect === 0 && s.players[who].money >= s.cfg.stealCost) {
@@ -299,7 +458,7 @@ function maybeAutoEnd(s) {
   if (s.steps > 0) return s;
   if (me.inv.boots > 0 && !s.boosted) return s;
   if (me.inv.grapple > 0 || me.inv.bomb > 0) return s; // the player may still want these
-  return endTurn({ ...s, events: [...s.events, { type: 'pass', player: s.active, auto: true }] }, false);
+  return endTurn({ ...s, idle: s.idle + 1, events: [...s.events, { type: 'pass', player: s.active, auto: true }] }, false);
 }
 
 function blocked(s, reason) {
@@ -319,34 +478,41 @@ export function moveTo(s, x, y, opts = {}) {
   if (!inBounds(s, x, y)) return blocked(s, 'off-board');
   const me = s.players[s.active];
   const from = me.pos;
-  const cost = manhattan(from, { x, y });
-  if (cost === 0) return fresh(s);
+  if (x === from.x && y === from.y) return fresh(s);
+  const terr = terrainAt(s, x, y);
+  if (terr === 'rock') return blocked(s, 'rock');
+  if (terr === 'hole') return blocked(s, 'hole');
   if (occupant(s, x, y) !== -1) return blocked(s, 'occupied');
-  let steps = s.steps;
-  let wearing = false;
-  if (cost > steps) {
-    if (!(opts.boots && canUseBoots(s) && cost <= steps + RULES.bootsBonus)) return blocked(s, 'too-far');
-    steps += RULES.bootsBonus;
-    wearing = true;
-  }
+  const withBoots = opts.boots && canUseBoots(s);
+  const r = routes(s, from, s.steps + (withBoots ? RULES.bootsBonus : 0));
+  const hit = r.get(idx(s, x, y));
+  if (!hit) return blocked(s, 'too-far');
+  const cost = hit.cost;
+  const wearing = cost > s.steps;
+  const steps = s.steps + (wearing ? RULES.bootsBonus : 0);
   const ns = { ...fresh(s), steps: steps - cost, hint: null, moved: true };
   ns.players = setPlayer(ns, s.active, (p) => {
     p.pos = { x, y }; p.stats.steps += cost;
     if (wearing) { p.inv.boots -= 1; p.stats.powerups += 1; p.stats.boots += 1; }
   });
   if (wearing) ns.boosted = true;
-  ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: pathTo(from, { x, y }), boots: wearing }];
+  ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: routePath(s, from, x, y, s.steps + (withBoots ? RULES.bootsBonus : 0)), boots: wearing }];
   return maybeAutoEnd(ns);
 }
 
-// One keyboard step. Stepping onto another player hops over them (costs 2) if the square
-// behind is free.
+// One keyboard step. Stepping onto another player or a sinkhole hops past it to the next square
+// (the walk costs what it costs); rocks and the board edge stop you.
 export function step(s, dx, dy, opts = {}) {
   if (s.phase !== 'playing') return s;
   const p = s.players[s.active].pos;
   let x = p.x + dx, y = p.y + dy;
   if (!inBounds(s, x, y)) return blocked(s, 'off-board');
-  if (occupant(s, x, y) !== -1) { x += dx; y += dy; if (!inBounds(s, x, y)) return blocked(s, 'occupied'); }
+  if (terrainAt(s, x, y) === 'rock') return blocked(s, 'rock');
+  while (inBounds(s, x, y) && (occupant(s, x, y) !== -1 || terrainAt(s, x, y) === 'hole')) {
+    x += dx; y += dy;
+    if (inBounds(s, x, y) && terrainAt(s, x, y) === 'rock') return blocked(s, 'rock');
+  }
+  if (!inBounds(s, x, y)) return blocked(s, 'occupied');
   return moveTo(s, x, y, opts);
 }
 
@@ -372,7 +538,7 @@ export function dig(s) {
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder !== me) return blocked(s, 'locked');
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder === me && s.moved) return blocked(s, 'chest-needs-rest');
 
-  let ns = { ...fresh(s) };
+  let ns = { ...fresh(s), idle: 0 };
   ns.players = setPlayer(ns, me, (p) => { p.stats.digs += 1; });
 
   if (t.kind === 'chest') {
@@ -417,7 +583,7 @@ function doSteal(s, via, before = []) {
   const cost = s.cfg.stealCost;
   const players = setPlayer(s, me, (p) => { p.money -= cost; p.stats.steals += 1; });
   const ns = {
-    ...fresh(s), players, holder: me, protect: RULES.stealProtectTurns,
+    ...fresh(s), players, holder: me, protect: RULES.stealProtectTurns, idle: s.idle + 1,
     events: [...before, { type: 'steal', from: h, to: me, cost, protectBefore: s.protect, via }],
   };
   return endTurn(ns, true);
@@ -457,6 +623,8 @@ export function grapple(s, x, y) {
     return doSteal(ns, 'grapple', [{ type: 'grapple', player: me, mode: 'grab', from: { ...here }, to: { x, y } }]);
   }
   if (occupant(s, x, y) !== -1) return blocked(s, 'occupied');
+  if (terrainAt(s, x, y) === 'hole') return blocked(s, 'hole');
+  if (!lineClear(s, here, { x, y })) return blocked(s, 'rock');
   if (d > RULES.grappleSelf) return blocked(s, 'too-far');
   const ns = spend(fresh(s));
   ns.players = setPlayer(ns, me, (p) => { p.pos = { x, y }; });
@@ -511,8 +679,11 @@ export function useItem(s, item) {
   const y = here.y;
   const tiles = ns.tiles.slice();
   const events = [{ type: 'bomb', player: me, y }];
+  const terrain = ns.terrain ? ns.terrain.slice() : null;
+  let broken = 0;
   for (let x = 0; x < s.cols; x++) {
     const i = idx(s, x, y);
+    if (terrain && terrain[i] === 'rock') { terrain[i] = null; broken += 1; events.push({ type: 'rock-break', player: me, x, y }); }
     const t = tiles[i];
     if (t.dug) continue;
     if (t.kind === 'key' || t.kind === 'chest') {
@@ -527,6 +698,8 @@ export function useItem(s, item) {
     }
   }
   ns.tiles = tiles;
+  if (terrain) ns.terrain = terrain;
+  events[0].rocks = broken;
   ns.events = events;
   return maybeAutoEnd(ns);
 }
@@ -534,7 +707,7 @@ export function useItem(s, item) {
 // End your turn without digging (for example after only moving).
 export function pass(s) {
   if (s.phase !== 'playing') return s;
-  const ns = { ...fresh(s), events: [{ type: 'pass', player: s.active }] };
+  const ns = { ...fresh(s), idle: s.idle + 1, events: [{ type: 'pass', player: s.active }] };
   return endTurn(ns, false);
 }
 
@@ -546,7 +719,7 @@ export function advance(s) {
     return { ...s, phase: 'gameOver', events: [{ type: 'gameOver' }] };
   }
   const biome = s.ladder[nextIndex];
-  const { tiles, mod } = generateLevel(s.seed, nextIndex, biome, s.players.length);
+  const { tiles, mod, terrain } = generateLevel(s.seed, nextIndex, biome, s.players.length, s.cfg.hazards);
   const opener = s.levelResult.opener;
   const starts = startPositions(s.cols, s.rows, s.players.length);
   const next = {
@@ -554,11 +727,13 @@ export function advance(s) {
     levelIndex: nextIndex,
     phase: 'playing',
     tiles,
+    terrain,
     mod,
     players: s.players.map((p, i) => ({ ...p, pos: { ...starts[i] } })),
     active: nextPlayer(s, opener),
     holder: null,
     protect: 0,
+    idle: 0,
     turn: 1,
     hint: null,
     levelResult: null,

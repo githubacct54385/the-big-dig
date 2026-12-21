@@ -107,6 +107,12 @@ function startGame() {
   menu.hidden = true; canvas.hidden = false;
   audio.playMusic(game.ladder[0]);
   onEvents([{ type: 'turn', player: game.active }]);
+  hazardTip();
+}
+
+// One short reminder of the board hazards when a level starts.
+function hazardTip() {
+  if (game.terrain && game.terrain.some(Boolean)) toast('Hazards: ROCKS block the way (bombs smash them), MUD costs 2 steps, HOLES can be crossed but not stopped on.', 5);
 }
 
 function toMenu() {
@@ -123,6 +129,7 @@ const BLOCKED = {
   'no-key-holder': 'Nobody has the key yet.', 'own-key': 'You already have the key!', 'boots-active': 'Your boots are already on!',
   'not-straight': 'The hook needs a straight line.', 'too-far-to-grab': 'Too far to grab! (3 squares at most)',
   'chest-needs-rest': 'You moved this turn. Dig the chest next turn!',
+  rock: 'A boulder is in the way! A bomb can break it.', hole: 'You cannot stop on a sinkhole. Walk across it!',
 };
 const COLORS = { coin: '#ffd23f', gem: '#42e8ff', key: '#ffd23f', sand: '#d9c08a' };
 const motion = () => (settings.reduceMotion ? 0 : 1);
@@ -189,7 +196,8 @@ function onEvents(events) {
       case 'bomb':
         audio.sfx('bomb');
         if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
-        toast(`${p} bombed a whole row!`); break;
+        toast(e.rocks ? `${p} bombed a row and smashed ${e.rocks === 1 ? 'a boulder' : e.rocks + ' boulders'}!` : `${p} bombed a whole row!`); break;
+      case 'rock-break': burst(cx, cy, '#8d93a0', 12); break;
       case 'detector': {
         audio.sfx('detector', e.level);
         const c = game.hint ?? game.players[e.player].pos, col = e.level === 'hot' ? '#ff4d3a' : e.level === 'warm' ? '#ff9f1c' : '#4db8ff';
@@ -197,7 +205,7 @@ function onEvents(events) {
         toast(`Metal detector says: ${e.level.toUpperCase()}!`, 4); break;
       }
       case 'chest': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 30); if (motion()) ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 8 }; ui.moneyPop[e.player] = ui.t; showFound(e); break;
-      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); break;
+      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); hazardTip(); break;
       case 'skip': toast('No digs left for a player: skipping the turn.'); break;
       case 'blocked': audio.sfx('blocked'); toast(BLOCKED[e.reason] ?? 'Not allowed.'); break;
       default: break;

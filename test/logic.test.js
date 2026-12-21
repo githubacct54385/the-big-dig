@@ -9,7 +9,7 @@ import { computeAwards } from '../src/awards.js';
 import { playGame } from '../src/sim.js';
 
 const P = (n) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i }));
-const mk = (o = {}) => createGame({ seed: 7, players: P(o.players ?? 3), levels: o.levels ?? 6, stealCost: o.stealCost ?? 0 });
+const mk = (o = {}) => createGame({ seed: 7, players: P(o.players ?? 3), levels: o.levels ?? 6, stealCost: o.stealCost ?? 0, hazards: o.hazards ?? false });
 
 function deepFreeze(o) {
   if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(deepFreeze); }

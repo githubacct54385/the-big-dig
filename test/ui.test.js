@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, moveTo, dig, step, RULES } from '../src/logic.js';
 import { actionState, turnPrompt, itemPrompt, itemUsable, usableItems, grappleDirection, guides, ITEM_INFO } from '../src/ui.js';
 
-const mk = (n = 2) => createGame({ seed: 11, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i })), levels: 5, stealCost: 0 });
+const mk = (n = 2) => createGame({ seed: 11, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i })), levels: 5, stealCost: 0, hazards: false });
 const give = (s, who, inv) => ({ ...s, players: s.players.map((p, i) => (i === who ? { ...p, inv: { ...p.inv, ...inv } } : p)) });
 
 test('at the start you cannot dig (the start pad is already dug) and are told to move', () => {
