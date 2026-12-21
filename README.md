@@ -3,7 +3,9 @@
 A digging game for a 6-year-old and a grown-up, one keyboard, 2 to 4 players. Take turns digging for coins, gems, power-ups, a shared key and treasure chests. Drop through grass, dirt, stone, ore mines and surprise biomes down to a finale, then collect trophies.
 
 ## Play
-Open the GitHub Pages site (once deployed), or locally:
+**Play now: https://githubacct54385.github.io/the-big-dig/**
+
+Or run it locally:
 
 ```
 npm run serve      # http://localhost:8080
