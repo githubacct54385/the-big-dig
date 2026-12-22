@@ -3,8 +3,9 @@
 // A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
 import {
   moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
-  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, RULES,
+  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, pushArg, swing, throwNet, RULES,
 } from './logic.js';
+import { toolTargets, guardianActive } from './critters.js';
 
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
@@ -62,7 +63,15 @@ function randomTurn(s, rng) {
   }
   if (inv('glove') > 0 && rng.next() < 0.3) {
     const t = gloveTargets(cur);
-    if (t.length) return push(cur, rng.pick(t).player);
+    if (t.length) return push(cur, pushArg(rng.pick(t)));
+  }
+  if (inv('net') > 0 && rng.next() < 0.5) {
+    const t = toolTargets(cur, 'net');
+    if (t.length) { cur = throwNet(cur, rng.pick(t)); if (turnOver(cur, me)) return cur; }
+  }
+  if (inv('sword') > 0 && rng.next() < 0.5) {
+    const t = toolTargets(cur, 'sword');
+    if (t.length) return swing(cur, rng.pick(t));
   }
   for (const item of ['bomb', 'detector']) {
     if (inv(item) > 0 && rng.next() < 0.3) {
@@ -98,12 +107,48 @@ function randomTurn(s, rng) {
   return turnOver(next, me) ? next : steal(next);
 }
 
+// Everybody is on the same side against the key thief and the chest guardian. Returns a finished turn, or null.
+function critterPlan(cur, rng) {
+  const me = cur.active;
+  const inv = cur.players[me].inv;
+  const th = cur.thief;
+  if (th && th.carrying) {
+    if (canStealFrom(cur)) return steal(cur);
+    const near = toolTargets(cur, 'sword').find((g) => g.kind === 'thief');
+    if (near && inv.sword > 0) return swing(cur, near);
+    const glove = gloveTargets(cur).find((g) => g.kind === 'thief');
+    if (glove && inv.glove > 0) return push(cur, pushArg(glove));
+    const { grab } = grappleTargets(cur);
+    const hook = grab.find((g) => g.thief);
+    if (hook && inv.grapple > 0) return grapple(cur, hook.x, hook.y);
+    const spots = stealSpots(cur);
+    if (spots.length) {
+      spots.sort((a, b) => a.cost - b.cost);
+      const next = moveTo(cur, spots[0].x, spots[0].y);
+      return turnOver(next, me) ? next : steal(next);
+    }
+    if (inv.net > 0 && toolTargets(cur, 'net').some((g) => g.kind === 'thief')) {
+      const netted = throwNet(cur, toolTargets(cur, 'net').find((g) => g.kind === 'thief'));
+      if (netted.lastBlocked === null) return approach(netted, th);
+    }
+    return approach(cur, th);
+  }
+  if (guardianActive(cur) && inv.sword > 0) {
+    const hit = toolTargets(cur, 'sword').find((g) => g.kind === 'guardian');
+    if (hit) { const r = swing(cur, hit); if (r.lastBlocked === null) return r; }
+    else return approach(cur, cur.guardian);
+  }
+  return null;
+}
+
 function greedyTurn(s, rng) {
   // Stalemate breaker: after a long stretch with no digging (boulders, holes and a blocker can
   // pin two careful players in place), wander like a random player until somebody digs.
   if (s.idle >= 8) return randomTurn(s, rng);
   let cur = s;
   const me = cur.active;
+  const chased = critterPlan(cur, rng);
+  if (chased) return chased;
   const find = (pred) => {
     const out = [];
     for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) {

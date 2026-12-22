@@ -1,15 +1,20 @@
 // Pure helpers that decide what the screen should tell the active player (prompts, which
 // actions are possible, where a hook can go). No DOM, canvas or clock, so they can be tested.
 import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets, canUseBoots, gloveTargets } from './logic.js';
+import { toolTargets, guardianActive } from './critters.js';
 
 // Order matters: this is the order of the power-up slots on a player card.
-export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple', 'glove'];
+export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net'];
+// The slots on a card: the sword and the net only show when monsters are on.
+export const itemOrder = (s) => (s.cfg.critters ? ITEM_ORDER : ITEM_ORDER.slice(0, 5));
 export const ITEM_INFO = {
   detector: { label: 'Detect', key: 'd', prompt: 'Press D to use the Metal Detector!' },
   bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
   boots: { label: 'Boots', key: 's', prompt: 'Press S to see how far the boots take you!' },
   grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
-  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUSH a player next to you!' },
+  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUSH what is next to you!' },
+  sword: { label: 'Sword', key: 'w', prompt: 'Press W to swing your Sword!' },
+  net: { label: 'Net', key: 'e', prompt: 'Press E to throw your Net!' },
 };
 
 // Is this power-up worth using right now? (It must be owned, and make sense.)
@@ -22,11 +27,12 @@ export function itemUsable(s, item, who = s.active) {
     return t.pulls.length + t.grab.length > 0;
   }
   if (item === 'glove') return gloveTargets(s, who).length > 0;
+  if (item === 'sword' || item === 'net') return toolTargets(s, item, who).length > 0;
   return true;
 }
 
 export function usableItems(s) {
-  return ITEM_ORDER.filter((k) => itemUsable(s, k));
+  return itemOrder(s).filter((k) => itemUsable(s, k));
 }
 
 // The big buttons for the active player's finishing actions.
@@ -37,7 +43,8 @@ export function actionState(s) {
   const canSteal = canStealFrom(s);
   let stealWhy = '';
   if (!canSteal) {
-    if (holder === null) stealWhy = 'Nobody has the key';
+    if (s.thief && s.thief.carrying) stealWhy = 'Chase the thief!';
+    else if (holder === null) stealWhy = 'Nobody has the key';
     else if (holder === me) stealWhy = 'You have the key';
     else if (s.protect > 0) stealWhy = 'Key is protected';
     else if (s.players[me].money < s.cfg.stealCost) stealWhy = `Costs ${s.cfg.stealCost} coins`;
@@ -53,12 +60,14 @@ export function turnPrompt(s) {
   const a = actionState(s);
   const left = s.steps;
   const steps = left > 0 ? `${plural(left, 'step')} left` : 'No steps left';
+  if (a.steal.enabled && s.thief && s.thief.carrying) return { title: 'Take the key back from the thief!', sub: 'Press T or click Steal. It is free.' };
   if (a.steal.enabled && a.dig.enabled) return { title: 'Dig here, or steal the key!', sub: `${steps}. Space digs. T steals.` };
   if (a.steal.enabled) return { title: 'You can STEAL the key!', sub: 'Press T or click Steal.' };
   if (a.dig.enabled) return { title: 'Dig where you stand!', sub: `${steps}. Press Space or click Dig here.` };
   const standing = s.tiles[s.players[s.active].pos.y * s.cols + s.players[s.active].pos.x];
   const here = s.players[s.active].pos;
   const ht = s.tiles[here.y * s.cols + here.x];
+  if (s.holder === s.active && ht.kind === 'chest' && ht.locked && ht.revealed && guardianActive(s)) return { title: 'A guardian sleeps on the chest!', sub: 'Hit it twice with swords (W), or use a bomb.' };
   if (s.holder === s.active && ht.kind === 'chest' && ht.locked && ht.revealed && s.moved) return { title: 'Your chest is here!', sub: 'Skip now (P). Dig here next turn to open it.' };
   if (left > 0) return { title: 'Move to a bright square', sub: standing.dug ? `${steps}. Already dug here: find a fresh square.` : `${steps}. Click a square or use the arrows.` };
   return { title: 'No dig here', sub: 'Press P or click Skip to end your turn.' };

@@ -77,3 +77,26 @@ Run with `node scripts/playtest.js --games 3000 --levels 10`. Raw numbers: `play
 - **What the bots found:** the first version let the player who picked up a loose key take it with no protection. With free glove pushes and a 2-coin steal, two greedy bots pushed the key back and forth for 50 turns (limit 40). A key picked up from the ground is now protected for 2 of the holder's turns like after a steal, and the chase is gone (longest dry stretch 31).
 - **Key slowdown (`RULES.holderSlow`, built but OFF):** with the key holder walking 1 step fewer, 400 all-greedy games gave more steals (7.1 against 5.5 for 2 players) and longer games (131 against 123 turns), so it makes the chase busier, not calmer. It stays off unless live play says the holder is too slippery.
 - **Chest sitting** is fixed by rule: the key holder may stand on a found locked chest even if a rival is on it. Covered by `test/glove.test.js`.
+
+
+## Stage 3 to 6 (ambient critters, snapping plants, key thief, monsters, guardian, sword and net), 5,000 games per row
+Run with `node scripts/playtest.js --games 5000 --critters both --json docs/playtest-results.json`. Console: `playtest-output.txt`. Tuning: `node scripts/playtest.js --tune --games 1500` (`playtest-tuning.txt`, `playtest-tuning.json`).
+
+- **Monsters off is unchanged:** every row passes, 0 stuck games, 0 endless chases (longest dry stretch 31).
+- **Monsters on, all rows pass:** every seat within 3 points of fair, 0 stuck, 0 chases (longest dry stretch 33), 0 broken protections. Level audit: 12,000 levels, 18,800 plants, 8,800 monsters and 2,400 guarded levels, 0 unreachable squares, buried treasure or misplaced critters.
+- **Games stay about the same length** (same seeds, free steal):
+
+| bots | players | turns off to on | change | thief grabs key | key taken back | thief dropped it | guardian beaten / bored |
+|---|---|---|---|---|---|---|---|
+| greedy | 2 | 120 to 121 | +1.3% | 39.1% | 95.2% | 16.2% | 0.75 / 0.06 |
+| greedy | 3 | 124 to 125 | +1.1% | 22.1% | 91.1% | 7.0% | 0.69 / 0.03 |
+| greedy | 4 | 174 to 179 | +3.0% | 18.3% | 92.9% | 5.4% | 0.75 / 0.01 |
+| random | 2 | 138 to 144 | +3.9% | 47.2% | 44.2% | 24.3% | 0.10 / 0.31 |
+| random | 3 | 140 to 141 | +0.9% | 28.0% | 50.5% | 9.9% | 0.09 / 0.12 |
+| random | 4 | 218 to 218 | -0.1% | 24.5% | 49.5% | 9.3% | 0.12 / 0.15 |
+
+- The thief shows up about 2.5 times per game; grubs grab 1.5 to 2.2 times and swipers 0.5 to 1.4 times per game.
+- **Fairness gets no worse:** worst seat gap with all-greedy bots 0.6 to 0.2%, 1.9 to 0.8% and 2.9 to 0.6% (2, 3, 4 players).
+- **What the bots found, all fixed:** monsters knocked onto chests, the thief stopping on treasure squares, the thief stealing the key back forever, a player shoved onto the loose key never picking it up, and monster stand-offs in corridors (endless chases of 40+ turns). Fixes: knockback and thief stops avoid treasure, the thief leaves after losing the key, pickup happens at turn start, and after 12 turns in a row with no dig the thief leaves and monsters nap (and stop blocking) until someone digs.
+- **Tuning found almost nothing to change:** thief hold 2, 4 or 8 rounds, dash 2 or 4, a thief every level and guardian patience 4 or 16 all stay within noise and never make a stuck game or chase. Thief hold gives identical numbers because greedy bots retake the key straight away, so it stays a live-playtest question.
+- **Not built on purpose:** the stage 2 bomb blast on players (waiting for a yes), and the hook pulling monsters.

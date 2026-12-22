@@ -17,6 +17,15 @@ Copy one block per game. Keep real names out of this public repo (use "Dad" and 
 - [ ] Award screen picked the right winner and gave everyone a trophy
 - [ ] How long did a 10-level game take? ____ min
 
+### Monsters checklist (Friendly critters and Monsters switches on)
+- [ ] Is the board still easy to read with the critters on it?
+- [ ] Did anybody step on a snapping plant? Was losing the rest of the turn OK?
+- [ ] The key thief: did you laugh? Did it ruin a plan? Did everybody chase it together?
+- [ ] Monsters: did the arrows make it clear what would happen? Did a grab or a swipe feel unfair?
+- [ ] Guardian: did you find the swords? Was two hits on different turns clear?
+- [ ] Is it still a game against each other, or only against the monsters?
+- [ ] Try one game with Monsters off, then on: which was more fun? ____
+
 ### Questions for the kid
 - Which steal setting felt fair? ____
 - What made you laugh or groan? ____
