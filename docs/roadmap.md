@@ -4,6 +4,14 @@
 
 Each stage ships on its own, behind a bot playtest (fairness, no stuck games, no endless chases) and a short live playtest with a real 6-year-old. We only start the next stage when the last one felt fun. Monsters get a menu switch ("Critters: on/off") from the first stage that adds one, so you can compare.
 
+## Where we are
+- **Stage 1** (key-chase fixes): shipped.
+- **Stage 2** (bomb blast): built. Players within 1 square of the bomber are blown back 1 square and are dizzy, and an unprotected holder drops the key. The "one clear job for every power-up" part has no separate change.
+- **Stages 3 to 6** (friendly critters, snapping plants, key thief, roaming monsters and guardian, sword and net): built together, behind two menu switches ("Friendly critters" and "Monsters"), and bot-tested (`docs/playtest-results.md`). Waiting for a live playtest. Differences from the table below:
+  - The bomb stuns critters in its row and hits the guardian; it reaches players only when they are right next to the bomber (stage 2).
+  - The hook can snatch the key from the thief, but it does **not** pull monsters next to you (it would drag you into their arms); the glove knocks them back instead.
+  - Safety nets the bots asked for: the thief only gets one try per level and gives up after 4 rounds, a guardian that nobody can beat gets bored after 8 rounds once its chest is found, and after 12 turns in a row with no dig the monsters nap (and do not block the way) until somebody digs.
+
 | Stage | What it adds | Why | Bot gate | Live question |
 |---|---|---|---|---|
 | **1. Key-chase fixes** (this PR) | Push glove (F): shove a neighbour 2 squares, they are dizzy next turn, an unprotected key holder drops the key on its square (a "loose key" anybody can walk onto, then it is protected like after a steal). The key holder may stand on a found chest even if a rival sits on it. A `holderSlow` knob (key holder walks 1 fewer step) is built but OFF. | Fixes the two things you hit: chest sitting and endless running with the key. | Fair seats, no stuck, no chase over 40 turns, protection never broken. | Did chest sitting stop being a problem? Was the push funny or annoying? Is the key holder still too slippery (try `holderSlow` 1)? |

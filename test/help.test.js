@@ -39,3 +39,12 @@ test('the help quotes the real rules', () => {
   assert.match(allText, new RegExp(`${RULES.lockedChestValue} points`));
   assert.match(allText, new RegExp(`${RULES.moveRange + RULES.bootsBonus} in all`));
 });
+
+test('the monster pages and tips are there, and quote the real critter rules', () => {
+  for (const id of ['swordnet', 'plants', 'thief', 'monsters']) assert.ok(PAGE_INDEX[id] !== undefined, id);
+  for (const k of ['plant', 'thief', 'monster', 'guardian']) assert.ok(TIPS[k] && PAGE_INDEX[TIPS[k].page] !== undefined && TIPS[k].icon && TIPS[k].title, k);
+  for (const k of ['plant', 'thief', 'grub', 'swiper', 'guardian', 'sword', 'net']) assert.ok(PAGES.some((p) => p.rows.some((r) => r.icon === k)), `${k} has a help row`);
+  assert.match(allText, new RegExp(`${RULES.critters.guardianHits} times`));
+  assert.match(allText, new RegExp(`${RULES.critters.thiefHold} rounds`));
+  assert.match(allText, new RegExp(`${RULES.critters.netSlow} rounds`));
+});

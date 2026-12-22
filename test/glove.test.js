@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, moveTo, dig, push, gloveTargets, canDigHere, reachable, RULES } from '../src/logic.js';
+import { createGame, moveTo, dig, push, useItem, gloveTargets, canDigHere, reachable, RULES } from '../src/logic.js';
 
 const P = (n) => Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i }));
 const board = (players = 2) => {
@@ -80,4 +80,44 @@ test('the holderSlow knob takes steps from the key holder (off by default)', () 
     s = dig(s); // player 1 digs, then it is player 0's turn again (not the holder)
     assert.equal(s.steps, RULES.moveRange);
   } finally { RULES.holderSlow = old; }
+});
+
+const bombSetup = (mine, theirs, extra = {}) => {
+  const s = give(place(place(board(), 0, ...mine), 1, ...theirs), 0, { bomb: 1 });
+  return { ...s, holder: 1, protect: 0, ...extra };
+};
+
+test('a bomb blows back a neighbour, who is dizzy and drops the key where they stood', () => {
+  let s = useItem(bombSetup([2, 2], [3, 3]), 'bomb');
+  assert.deepEqual(s.players[1].pos, { x: 4, y: 4 });
+  assert.equal(s.players[1].stunned, true);
+  assert.equal(s.holder, null);
+  assert.deepEqual(s.looseKey, { x: 3, y: 3 });
+  assert.equal(s.active, 0, 'the bomb is a free action');
+  s = moveTo(s, 3, 3);
+  assert.equal(s.holder, 0, 'the bomber can run onto the key');
+});
+
+test('a cornered holder cannot keep the key by standing on it', () => {
+  const s = useItem(bombSetup([5, 3], [6, 4]), 'bomb');
+  assert.deepEqual(s.players[1].pos, { x: 6, y: 4 });
+  assert.equal(s.holder, null);
+  assert.notDeepEqual(s.looseKey, { x: 6, y: 4 });
+});
+
+test('the glove frees the key from a cornered holder too', () => {
+  let s = give(place(place(board(), 0, 5, 3), 1, 6, 4), 0, { glove: 1 });
+  s = push({ ...s, holder: 1, protect: 0 }, 1);
+  assert.equal(s.holder, null);
+  assert.notDeepEqual(s.looseKey, { x: 6, y: 4 });
+});
+
+test('a protected holder keeps the key, and players farther off are not touched', () => {
+  const safe = useItem(bombSetup([2, 2], [3, 2], { protect: 2 }), 'bomb');
+  assert.equal(safe.holder, 1);
+  assert.equal(safe.players[1].stunned, true);
+  const far = useItem(bombSetup([1, 2], [3, 2]), 'bomb');
+  assert.deepEqual(far.players[1].pos, { x: 3, y: 2 });
+  assert.equal(far.players[1].stunned, false);
+  assert.equal(far.holder, 1);
 });

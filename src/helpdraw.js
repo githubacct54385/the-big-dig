@@ -151,6 +151,67 @@ const DIAGRAMS = {
     arrow(ctx, x0 + 3.1 * s, y - 8, x0 + 0.7 * s, y - 8, { color: GOLD, curve: 34 });
     label(ctx, `Holder up to ${RULES.grappleGrab} squares away: take the key!`, o.x + o.w / 2, y + s + 28, { size: 21 });
   },
+  swordnet(ctx, o) {
+    const s = 100, x0 = o.x + 45;
+    label(ctx, 'SWORD', o.x + o.w / 2, o.y + 24, { size: 28, color: GOLD });
+    let y = o.y + 56;
+    for (let i = 0; i < 3; i++) tile(ctx, x0 + i * s, y, s, i === 1 ? 'dug' : 'dirt');
+    mark(ctx, 0, x0 + s, y, s); drawIcon(ctx, 'sword', x0 + 1.9 * s, y + 18, 52);
+    drawIcon(ctx, 'grub', x0 + 2.5 * s, y + s / 2, s * 0.7); drawIcon(ctx, 'guardian', x0 + 0.5 * s, y + s / 2, s * 0.6);
+    label(ctx, 'Hit it! It gets scared.', o.x + o.w / 2, y + s + 28, { size: 22 });
+    label(ctx, 'NET', o.x + o.w / 2, o.y + 250, { size: 28, color: GOLD });
+    y = o.y + 286;
+    for (let i = 0; i < 4; i++) tile(ctx, x0 + i * 90, y, 90, i === 0 ? 'dug' : 'dirt');
+    mark(ctx, 0, x0, y, 90); drawIcon(ctx, 'net', x0 + 1.3 * 90, y + 28, 50); arrow(ctx, x0 + 1.55 * 90, y + 36, x0 + 3.1 * 90, y + 36, { color: GOLD, dash: true, curve: 30 });
+    drawIcon(ctx, 'thief', x0 + 3.5 * 90, y + 45, 60);
+    label(ctx, 'Slow: it moves every other round', o.x + o.w / 2, y + 90 + 28, { size: 21 });
+  },
+  plants(ctx, o) {
+    const s = 84, x0 = o.x + 35;
+    label(ctx, 'SNAP!', o.x + o.w / 2, o.y + 24, { size: 30, color: GOLD });
+    let y = o.y + 56;
+    for (let i = 0; i < 5; i++) tile(ctx, x0 + i * s, y, s, i === 0 ? 'dug' : 'dirt', i === 1 || i === 2);
+    mark(ctx, 0, x0, y, s); drawTerrain(ctx, 'plant', { x: x0 + 2 * s, y, w: s, h: s });
+    arrow(ctx, x0 + s * 0.6, y + 8, x0 + 2.4 * s, y + 8, { color: GOLD, curve: 26, lw: 5 });
+    label(ctx, 'You stop on it. Turn over!', o.x + o.w / 2, y + s + 28, { size: 22 });
+    label(ctx, 'Clear it', o.x + o.w / 2, o.y + 240, { size: 28, color: GOLD });
+    y = o.y + 280;
+    tile(ctx, x0, y, s, 'dirt'); drawTerrain(ctx, 'plant', { x: x0, y, w: s, h: s });
+    drawIcon(ctx, 'bomb', x0 + 1.7 * s, y + s / 2, 46); drawIcon(ctx, 'glove', x0 + 2.7 * s, y + s / 2, 46);
+    arrow(ctx, x0 + 3.3 * s, y + s / 2, x0 + 4.2 * s, y + s / 2, { lw: 5 });
+    tile(ctx, x0 + 4.1 * s, y, s, 'dug');
+    label(ctx, 'A bomb or the glove', o.x + o.w / 2, y + s + 28, { size: 22 });
+  },
+  thief(ctx, o) {
+    const s = 80, x0 = o.x + 25;
+    label(ctx, 'It shows where it goes next', o.x + o.w / 2, o.y + 24, { size: 24, color: GOLD });
+    let y = o.y + 56;
+    for (let i = 0; i < 5; i++) tile(ctx, x0 + i * s, y, s, 'dirt', i === 2);
+    drawIcon(ctx, 'thief', x0 + 4.5 * s, y + s / 2, s * 0.75); mark(ctx, 1, x0, y, s); drawIcon(ctx, 'key', x0 + 0.5 * s, y + 14, 30);
+    arrow(ctx, x0 + 4.1 * s, y + s / 2, x0 + 2.6 * s, y + s / 2, { color: '#ff4d3a', dash: true, lw: 5 });
+    label(ctx, 'Move out of reach, or stay safe!', o.x + o.w / 2, y + s + 26, { size: 21 });
+    label(ctx, 'Got the key? Chase it!', o.x + o.w / 2, o.y + 230, { size: 24, color: GOLD });
+    y = o.y + 266;
+    for (let i = 0; i < 4; i++) tile(ctx, x0 + i * s, y, s, 'dirt');
+    mark(ctx, 0, x0 + s, y, s); drawIcon(ctx, 'thief', x0 + 2.5 * s, y + s / 2, s * 0.7); drawIcon(ctx, 'key', x0 + 2.9 * s, y + 14, 30);
+    text(ctx, 'STEAL!', x0 + 1.55 * s, y - 8, { size: 22, weight: 900, color: GOLD, align: 'center', stroke: '#000' });
+    label(ctx, 'Next to it: press T. Free!', o.x + o.w / 2, y + s + 26, { size: 21 });
+  },
+  monsters(ctx, o) {
+    const s = 84, x0 = o.x + 35;
+    label(ctx, 'Arrows show the next step', o.x + o.w / 2, o.y + 24, { size: 24, color: GOLD });
+    let y = o.y + 56;
+    for (let i = 0; i < 5; i++) tile(ctx, x0 + i * s, y, s, 'dirt');
+    drawIcon(ctx, 'grub', x0 + 0.5 * s, y + s / 2, s * 0.7); drawIcon(ctx, 'swiper', x0 + 4.5 * s, y + s / 2, s * 0.7); mark(ctx, 2, x0 + 2 * s, y, s);
+    arrow(ctx, x0 + 0.95 * s, y + s / 2, x0 + 1.6 * s, y + s / 2, { color: '#c58bff', dash: true, lw: 5 });
+    arrow(ctx, x0 + 4.05 * s, y + s / 2, x0 + 3.4 * s, y + s / 2, { color: '#c58bff', dash: true, lw: 5 });
+    label(ctx, 'They never take coins!', o.x + o.w / 2, y + s + 26, { size: 21 });
+    label(ctx, 'The guardian', o.x + o.w / 2, o.y + 230, { size: 24, color: GOLD });
+    y = o.y + 266;
+    tile(ctx, x0 + s, y, s, 'dirt'); drawIcon(ctx, 'lockedChest', x0 + 1.5 * s, y + s / 2, s * 0.6); drawIcon(ctx, 'guardian', x0 + 1.5 * s, y + s / 2 - 4, s * 0.7);
+    drawIcon(ctx, 'sword', x0 + 3 * s, y + s / 2, 54); text(ctx, 'x2', x0 + 3.7 * s, y + s / 2, { size: 30, weight: 900, color: GOLD, stroke: '#000' });
+    label(ctx, 'Two hits, then open the chest', o.x + o.w / 2, y + s + 26, { size: 21 });
+  },
   hazards(ctx, o) {
     const s = 100, x0 = o.x + 45;
     label(ctx, 'Walking over hazards', o.x + o.w / 2, o.y + 20, { size: 24 });
@@ -216,8 +277,8 @@ function drawTip(ctx, h, ui) {
   const p = { x: W / 2 - 340, y: 110, w: 680, h: 500 };
   panel(ctx, p, '#ff9f1c');
   rr(ctx, W / 2 - 60, p.y + 24, 120, 120, 24); ctx.fillStyle = '#2b2b4a'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ff9f1c'; ctx.stroke();
-  drawIcon(ctx, h.item, W / 2, p.y + 84, 96);
-  text(ctx, `You found the ${ITEM_INFO[h.item].label}!`, W / 2, p.y + 186, { size: 44, weight: 900, color: GOLD, align: 'center' });
+  drawIcon(ctx, tip.icon ?? h.item, W / 2, p.y + 84, 96);
+  text(ctx, tip.title ?? `You found the ${ITEM_INFO[h.item].label}!`, W / 2, p.y + 186, { size: tip.title ? 38 : 44, weight: 900, color: GOLD, align: 'center' });
   tip.lines.forEach((l, i) => text(ctx, l, W / 2, p.y + 244 + i * 38, { size: 28, weight: 600, color: '#fff', align: 'center' }));
   text(ctx, 'Press H any time to see all the help.', W / 2, p.y + 404, { size: 20, weight: 600, color: '#cde', align: 'center' });
   for (const b of helpButtons(h)) drawButton(ctx, b, { hover: h.hover && h.hover.id === b.id ? b : null, t: ui.t }, { fill: b.fill, size: 30 });

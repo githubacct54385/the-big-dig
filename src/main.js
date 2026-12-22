@@ -1,6 +1,7 @@
 // Browser glue: menu, keyboard, animation loop, sound. All game rules live in logic.js.
-import { createGame, step, moveTo, dig, steal, pass, grapple, push, gloveTargets, useItem, advance, MIN_PLAYERS, MAX_PLAYERS } from './logic.js';
-import { ITEM_ORDER, itemUsable, grappleDirection } from './ui.js';
+import { createGame, step, moveTo, dig, steal, pass, grapple, push, pushArg, swing, throwNet, gloveTargets, useItem, advance, MIN_PLAYERS, MAX_PLAYERS } from './logic.js';
+import { toolTargets } from './critters.js';
+import { itemOrder, itemUsable, grappleDirection } from './ui.js';
 import { MIN_LEVELS, MAX_LEVELS } from './biomes.js';
 import { computeAwards } from './awards.js';
 import { drawGame, drawAward, drawDescent, W, H, tileRect, tileAt, BTN, hitBtn, itemRect } from './render.js';
@@ -17,7 +18,7 @@ const audio = createAudio();
 
 const params = new URLSearchParams(location.search);
 const settings = {
-  count: 2, levels: 10, stealCost: 0, music: true, sound: true,
+  count: 2, levels: 10, stealCost: 0, music: true, sound: true, monsters: true, friendly: true,
   reduceMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   names: ['', '', '', ''], avatars: [0, 1, 2, 3],
   seed: params.get('seed') ?? '',
@@ -88,6 +89,12 @@ function buildMenu() {
   fsSteal.append(el('div', { class: 'row' }, choice('steal', 0, 'Nothing (free)', settings.stealCost === 0, () => { settings.stealCost = 0; }), choice('steal', 2, '2 coins', settings.stealCost === 2, () => { settings.stealCost = 2; })));
   menu.append(fsSteal);
 
+  const fsCritters = el('fieldset', {}, el('legend', { text: 'Critters and monsters' }));
+  fsCritters.append(el('div', { class: 'row' },
+    el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.friendly, onchange: (e) => { settings.friendly = e.target.checked; } }), 'Friendly critters (butterflies, worms... just for show)'),
+    el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.monsters, onchange: (e) => { settings.monsters = e.target.checked; } }), 'Monsters (snapping plants, a key thief, roaming monsters, a chest guardian)')));
+  menu.append(fsCritters);
+
   const fsSound = el('fieldset', {}, el('legend', { text: 'Sound' }));
   fsSound.append(el('div', { class: 'row' },
     el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: settings.music, onchange: (e) => { settings.music = e.target.checked; audio.setMusicOn(settings.music); } }), 'Music'),
@@ -138,7 +145,7 @@ function startGame() {
   const seed = settings.seed !== '' && Number.isInteger(Number(settings.seed)) ? Number(settings.seed) >>> 0 : (Math.random() * 4294967296) >>> 0;
   const players = [];
   for (let i = 0; i < settings.count; i++) players.push({ name: settings.names[i].trim() || `Player ${i + 1}`, avatar: settings.avatars[i] });
-  game = createGame({ seed, players, levels: settings.levels, stealCost: settings.stealCost });
+  game = createGame({ seed, players, levels: settings.levels, stealCost: settings.stealCost, critters: settings.monsters, friendly: settings.friendly });
   awards = null;
   ui = { t: 0, banner: null, toast: null, particles: [], confirmQuit: false, anim: null, descent: null, found: null, fx: [], shake: null, hover: null, hoverTile: null, aim: null, boots: false, walk: null, lastMoveClick: -1, money: game.players.map((p) => p.money), moneyPop: {}, lastTick: 0 };
   screen = 'game';
@@ -146,6 +153,15 @@ function startGame() {
   audio.playMusic(game.ladder[0]);
   onEvents([{ type: 'turn', player: game.active }]);
   hazardTip();
+  levelTips();
+}
+
+// The first time a kind of critter shows up in this page load, a card explains it once.
+function levelTips() {
+  if (!game.cfg.critters) return;
+  if (game.terrain && game.terrain.includes('plant')) powerupTip('plant');
+  if (game.monsters.length) powerupTip('monster');
+  if (game.guardian) powerupTip('guardian');
 }
 
 // One short reminder of the board hazards when a level starts.
@@ -167,7 +183,9 @@ const BLOCKED = {
   occupied: 'Somebody is standing there.', 'off-board': 'That is the edge of the board.', 'too-far-to-steal': 'Get right next to the key holder first.',
   'no-key-holder': 'Nobody has the key yet.', 'own-key': 'You already have the key!', 'boots-active': 'Your boots are already on!',
   'not-straight': 'The hook needs a straight line.', 'too-far-to-grab': 'Too far to grab! (3 squares at most)',
-  'too-far-to-push': 'The glove only reaches players right next to you.',
+  'too-far-to-push': 'The glove only reaches things right next to you.',
+  plant: 'A snapping plant! Walk around it, or clear it with a bomb or the glove.', guarded: 'A guardian sleeps on the chest! Hit it with swords (W) or a bomb.',
+  'guardian-dizzy': 'The guardian is still dizzy. Hit it again on another turn!', 'nothing-to-hit': 'Nothing next to you to hit.', 'nothing-to-net': 'Nothing close enough to net.',
   'chest-needs-rest': 'You moved this turn. Dig the chest next turn!',
   rock: 'A boulder is in the way! A bomb can break it.', hole: 'You cannot stop on a sinkhole. Walk across it!',
 };
@@ -226,8 +244,9 @@ function onEvents(events) {
       case 'locked': audio.sfx('locked'); showFound(e); break;
       case 'steal': {
         audio.sfx('steal');
-        const a = game.players[e.from].pos, b = game.players[e.to].pos;
         ui.aim = null;
+        if (e.from === 'thief') { toast(`${game.players[e.to].name} took the key back from the thief!`, 4); audio.sfx('key'); break; }
+        const a = game.players[e.from].pos, b = game.players[e.to].pos;
         if (a && b && motion()) ui.fx.push({ type: 'fly', from: tileCenter(a.x, a.y), to: tileCenter(b.x, b.y), t0: ui.t, dur: 0.9 });
         if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 6 };
         ui.moneyPop[e.to] = ui.t;
@@ -236,13 +255,31 @@ function onEvents(events) {
       case 'bomb':
         audio.sfx('bomb');
         if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
+        if (motion() && game.players[e.player].pos) { const c = game.players[e.player].pos; ui.fx.push({ type: 'ring', x: c.x, y: c.y, color: '#ff9f1c', t0: ui.t, dur: 0.8 }); }
         toast(e.rocks ? `${p} bombed a row and smashed ${e.rocks === 1 ? 'a boulder' : e.rocks + ' boulders'}!` : `${p} bombed a whole row!`); break;
+      case 'blast':
+        toast(`BOOM! ${game.players[e.target].name} was blown back and is dizzy.${e.dropped ? ' The KEY fell out! Walk onto it!' : ''}`, 4.5); break;
       case 'push': {
         audio.sfx('steal');
         if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 7 };
         ui.aim = null;
+        if (typeof e.target === 'string') { toast(`${p} knocked the ${e.target} back!${e.dropped ? ' The KEY fell out! Grab it!' : ''}`, 4); break; }
         toast(`${p} pushed ${game.players[e.target].name}!${e.dropped ? ' The KEY fell out! Walk onto it!' : ''} ${game.players[e.target].name} is dizzy next turn.`, 4.5); break;
       }
+      case 'swing': audio.sfx('steal'); if (motion()) ui.shake = { until: ui.t + 0.3, dur: 0.3, amp: 6 }; ui.aim = null; break;
+      case 'net': audio.sfx('hook'); ui.aim = null; toast(`${p} threw a net! It will move slowly for a while.`, 3.5); break;
+      case 'snap': audio.sfx('blocked'); burst(cx, cy, '#4caf50', 10); toast(`SNAP! ${p} walked into a plant and lost the rest of the turn.`, 3.5); break;
+      case 'plantGone': audio.sfx('bomb'); burst(cx, cy, '#4caf50', 12); toast('A snapping plant is gone!', 2.5); break;
+      case 'thiefAppears': audio.sfx('locked'); toast('A KEY THIEF sneaks in! Watch the red arrow.', 4.5); powerupTip('thief'); break;
+      case 'thiefSteal': audio.sfx('steal'); if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 6 }; toast(e.from !== null && e.from !== undefined ? `The thief grabbed the key from ${game.players[e.from].name}! Chase it!` : 'The thief grabbed the loose key! Chase it!', 4.5); break;
+      case 'thiefLeaves': toast('The thief got bored and dropped the key!', 3.5); break;
+      case 'thiefHit': audio.sfx('thud'); toast(e.dropped ? 'The thief dropped the key! Grab it!' : 'The thief is dizzy!', 3.5); break;
+      case 'monsterHit': audio.sfx('thud'); toast('The monster is dizzy for a while.', 3); break;
+      case 'monsterGrab': audio.sfx('blocked'); toast(`A grub grabbed ${p}! They cannot walk next turn.`, 4); break;
+      case 'monsterSwipe': audio.sfx('blocked'); toast(`A swiper swiped ${p}'s ${e.item}!`, 4); break;
+      case 'guardianHit': audio.sfx('thud'); if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 8 }; toast('OUCH! The guardian needs one more hit on another turn.', 4); break;
+      case 'guardianDown': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 24); toast('The guardian is beaten! The chest can be opened.', 4); break;
+      case 'guardianLeaves': toast('The guardian got bored and wandered off. The chest is free!', 4); break;
       case 'keyPickup': audio.sfx('key'); burst(cx, cy, COLORS.key, 16); toast(`${p} picked up the key!`, 3); break;
       case 'rock-break': burst(cx, cy, '#8d93a0', 12); break;
       case 'detector': {
@@ -252,7 +289,7 @@ function onEvents(events) {
         toast(`Metal detector says: ${e.level.toUpperCase()}!`, 4); break;
       }
       case 'chest': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 30); if (motion()) ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 8 }; ui.moneyPop[e.player] = ui.t; showFound(e); break;
-      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); hazardTip(); break;
+      case 'level': ui.particles = []; ui.toast = null; ui.found = null; ui.fx = []; audio.sfx('thud'); audio.playMusic(e.biome); hazardTip(); levelTips(); break;
       case 'skip': toast('No digs left for a player: skipping the turn.'); break;
       case 'blocked': audio.sfx('blocked'); toast(BLOCKED[e.reason] ?? 'Not allowed.'); break;
       default: break;
@@ -337,10 +374,10 @@ window.addEventListener('keydown', (e) => {
   const dirs = { ArrowLeft: [-1 * flip, 0], ArrowRight: [1 * flip, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (dirs[k]) {
     const [dx, dy] = dirs[k];
-    if (ui.aim === 'glove') {
+    if (ui.aim === 'glove' || ui.aim === 'sword' || ui.aim === 'net') {
       const me = game.players[game.active].pos;
-      const t = gloveTargets(game).find((g) => Math.sign(g.x - me.x) === dx && Math.sign(g.y - me.y) === dy);
-      if (t) { ui.aim = null; apply(push(game, t.player)); } else toast('Nobody is that way.');
+      const t = aimTargets(ui.aim).find((g) => Math.sign(g.x - me.x) === dx && Math.sign(g.y - me.y) === dy);
+      if (t) fire(t); else toast('Nothing is that way.');
     } else if (ui.aim === 'grapple') {
       const tg = grappleDirection(game, dx, dy);
       if (tg) { ui.aim = null; apply(grapple(game, tg.x, tg.y)); } else toast('The hook cannot go that way.');
@@ -353,6 +390,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === 's' && !e.repeat) toggleBoots();
   else if (k === 'g' && !e.repeat) toggleAim();
   else if (k === 'f' && !e.repeat) toggleGlove();
+  else if (k === 'w' && !e.repeat) toggleTool('sword');
+  else if (k === 'e' && !e.repeat) toggleTool('net');
 });
 
 // Boots: press S (or click the boots) to light up the squares they add; press again to turn
@@ -364,16 +403,27 @@ function toggleBoots() {
   toast(ui.boots ? 'Boots preview: orange squares are only for boots. Press S to cancel.' : 'Boots saved for later.', 3);
 }
 
-// Glove: press F (or click the Glove). One player in reach is pushed at once; with two or more
-// in reach, pick one by clicking them or pressing an arrow key toward them.
-function toggleGlove() {
-  if (ui.aim === 'glove') { ui.aim = null; return; }
-  if (game.players[game.active].inv.glove < 1) { apply(push(game, -1)); return; }
-  const t = gloveTargets(game);
-  if (!t.length) { toast('Nobody is next to you to push.'); return; }
-  if (t.length === 1) { apply(push(game, t[0].player)); return; }
-  ui.aim = 'glove';
-  toast('Pick who to push: click them or press an arrow toward them.', 4);
+// Glove (F), sword (W) and net (E): press the key (or click the power-up). One target in reach is
+// used at once; with two or more, pick one by clicking it or pressing an arrow key toward it.
+const aimTargets = (kind) => (kind === 'glove' ? gloveTargets(game) : toolTargets(game, kind));
+function fire(t) {
+  const kind = ui.aim;
+  ui.aim = null;
+  if (kind === 'glove') apply(push(game, pushArg(t)));
+  else if (kind === 'sword') apply(swing(game, t));
+  else apply(throwNet(game, t));
+}
+function toggleGlove() { toggleTool('glove'); }
+function toggleTool(kind) {
+  if (ui.aim === kind) { ui.aim = null; return; }
+  const own = game.players[game.active].inv[kind];
+  const fireNow = (t) => { ui.aim = kind; fire(t); };
+  if (own < 1) { apply(kind === 'glove' ? push(game, -1) : kind === 'sword' ? swing(game) : throwNet(game)); return; }
+  const t = aimTargets(kind);
+  if (!t.length) { toast(kind === 'glove' ? 'Nothing next to you to push.' : kind === 'sword' ? 'Nothing next to you to hit.' : 'Nothing close enough to net.'); return; }
+  if (t.length === 1) { fireNow(t[0]); return; }
+  ui.aim = kind;
+  toast('Pick one: click it or press an arrow toward it.', 4);
 }
 
 // Hook aiming: press G (or click the Hook) once to aim, then pick a lit square or an arrow key.
@@ -428,7 +478,7 @@ function buttonsNow() {
   const list = [BTN.menu, BTN.help];
   if (game && game.phase === 'playing') {
     list.push(BTN.dig, BTN.steal, BTN.skip);
-    ITEM_ORDER.forEach((item, j) => list.push({ ...itemRect(game.active, j), item, player: game.active }));
+    itemOrder(game).forEach((item, j, all) => list.push({ ...itemRect(game.active, j, all.length), item, player: game.active }));
   }
   return list;
 }
@@ -468,7 +518,7 @@ canvas.addEventListener('click', (e) => {
     else if (b === BTN.steal) apply(steal(game));
     else if (b === BTN.skip) apply(pass(game));
     else if (b.item === 'grapple') toggleAim();
-    else if (b.item === 'glove') toggleGlove();
+    else if (b.item === 'glove' || b.item === 'sword' || b.item === 'net') toggleTool(b.item);
     else if (b.item === 'boots') toggleBoots();
     else if (b.item) apply(useItem(game, b.item));
     return;
@@ -477,9 +527,9 @@ canvas.addEventListener('click', (e) => {
   if (game.phase === 'levelEnd') { finishLevel(); return; }
   const tile = tileAt(game, pt.x, pt.y);
   if (!tile) { if (ui.aim) ui.aim = null; return; }
-  if (ui.aim === 'glove') {
-    const t = gloveTargets(game).find((g) => g.x === tile.x && g.y === tile.y);
-    if (t) { ui.aim = null; apply(push(game, t.player)); } else toast('Click a player next to you.');
+  if (ui.aim === 'glove' || ui.aim === 'sword' || ui.aim === 'net') {
+    const t = aimTargets(ui.aim).find((g) => g.x === tile.x && g.y === tile.y);
+    if (t) fire(t); else toast('Click one of the highlighted squares.');
     return;
   }
   if (ui.aim === 'grapple') {
@@ -509,6 +559,7 @@ function frame(now) {
     drawHelpOverlay(ctx, help, help.t);
   } else if (screen !== 'menu' && ui) {
     ui.t += dt;
+    ui.calm = !motion();
     stepAnimations(dt);
     for (const p of ui.particles) { p.x += p.vx * dt; p.y += p.vy * dt; if (!p.label) p.vy += 300 * dt; p.life -= dt; }
     ui.particles = ui.particles.filter((p) => p.life > 0);

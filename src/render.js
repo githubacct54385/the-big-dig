@@ -1,7 +1,8 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
 import { standings, placeOf, visibleKind, focus, routePath, gloveTargets, RULES } from './logic.js';
-import { actionState, turnPrompt, itemPrompt, itemUsable, guides, ITEM_ORDER, ITEM_INFO } from './ui.js';
+import { actionState, turnPrompt, itemPrompt, itemUsable, guides, itemOrder, ITEM_INFO } from './ui.js';
+import { ambientCritters, ambientPos, guardianActive, toolTargets, isNapping } from './critters.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
 
@@ -25,7 +26,8 @@ export const BTN = {
   skip: { x: 1116, y: 653, w: 136, h: 52, label: 'SKIP', sub: 'P' },
 };
 // The five power-up slots on a player card (clickable on the active player's card).
-export const itemRect = (i, j) => ({ x: 12 + 12 + j * 58, y: 12 + i * 154 + 96, w: 56, h: 46 });
+// With monsters on there are seven slots (the sword and the net), so they get narrower.
+export const itemRect = (i, j, n = 5) => { const w = n > 5 ? 40 : 56, gap = n > 5 ? 2 : 2; return { x: 24 + j * (w + gap), y: 12 + i * 154 + 96, w, h: 46 }; };
 export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null, disabled = false, pulse = false } = {}) {
@@ -183,6 +185,86 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       ctx.beginPath(); ctx.arc(-r * 0.6, -r * 0.35, r * 0.25, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.arc(r * 0.6, -r * 0.35, r * 0.25, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       ctx.fillStyle = '#c99a00'; ctx.fillRect(-r * 0.1, r * 0.2, r * 0.2, r * 0.35); ctx.fillRect(-r * 0.4, r * 0.55, r * 0.8, r * 0.2); ctx.strokeRect(-r * 0.4, r * 0.55, r * 0.8, r * 0.2);
       break;
+    case 'sword':
+      ctx.rotate(-0.7);
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.0); ctx.lineTo(r * 0.16, -r * 0.7); ctx.lineTo(r * 0.16, r * 0.3); ctx.lineTo(-r * 0.16, r * 0.3); ctx.lineTo(-r * 0.16, -r * 0.7); ctx.closePath();
+      ctx.fillStyle = '#d6dde6'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.8); ctx.lineTo(0, r * 0.25); ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.strokeStyle = '#1a1a1a';
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(-r * 0.42, r * 0.3, r * 0.84, r * 0.14); ctx.strokeRect(-r * 0.42, r * 0.3, r * 0.84, r * 0.14);
+      ctx.fillStyle = '#8b5a2b'; ctx.fillRect(-r * 0.08, r * 0.44, r * 0.16, r * 0.36); ctx.strokeRect(-r * 0.08, r * 0.44, r * 0.16, r * 0.36);
+      ctx.beginPath(); ctx.arc(0, r * 0.86, r * 0.12, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+      break;
+    case 'net':
+      ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = size * 0.12; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(r * 0.3, r * 0.3); ctx.lineTo(r * 0.85, r * 0.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.2, r * 0.62, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+      ctx.lineWidth = Math.max(2, size * 0.05); ctx.strokeStyle = '#1a1a1a'; ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.2, r * 0.62, 0, Math.PI * 2); ctx.clip();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = Math.max(1.5, size * 0.03);
+      for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(-r * 0.15 + k * r * 0.22 - r * 0.7, -r * 0.9); ctx.lineTo(-r * 0.15 + k * r * 0.22 + r * 0.7, r * 0.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r * 0.15 + k * r * 0.22 + r * 0.7, -r * 0.9); ctx.lineTo(-r * 0.15 + k * r * 0.22 - r * 0.7, r * 0.5); ctx.stroke(); }
+      ctx.restore();
+      break;
+    case 'plant': { // a snapping plant: green stalk, big friendly-looking mouth with teeth
+      ctx.strokeStyle = '#2f7d32'; ctx.lineWidth = size * 0.14; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, r * 0.95); ctx.quadraticCurveTo(r * 0.2, r * 0.5, 0, r * 0.15); ctx.stroke();
+      ctx.lineWidth = Math.max(2, size * 0.05); ctx.strokeStyle = '#1a1a1a';
+      ctx.beginPath(); ctx.ellipse(-r * 0.4, r * 0.65, r * 0.32, r * 0.16, -0.5, 0, Math.PI * 2); ctx.fillStyle = '#4caf50'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.7, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#e53935'; ctx.fill(); ctx.stroke(); // top jaw
+      ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.7, 0, Math.PI); ctx.closePath(); ctx.fillStyle = '#8e0000'; ctx.fill(); ctx.stroke(); // inside of the mouth
+      ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.7, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#ff6f60'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.55, r * 0.14, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.fillStyle = '#fff';
+      for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k * r * 0.26 - r * 0.11, -r * 0.15); ctx.lineTo(k * r * 0.26 + r * 0.11, -r * 0.15); ctx.lineTo(k * r * 0.26, r * 0.12); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      break;
+    }
+    case 'thief': { // a raccoon: ears, a dark mask, ringed tail
+      const bob = Math.sin((opts.t ?? 0) * 7) * r * 0.04;
+      ctx.translate(0, bob);
+      ctx.beginPath(); ctx.ellipse(-r * 0.75, r * 0.35, r * 0.28, r * 0.5, 0.5, 0, Math.PI * 2); ctx.fillStyle = '#9aa0a6'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#333'; for (const k of [0.1, 0.4]) { ctx.beginPath(); ctx.ellipse(-r * (0.85 - k * 0.2), r * (0.15 + k), r * 0.17, r * 0.06, 0.5, 0, Math.PI * 2); ctx.fill(); }
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.45, -r * 0.55, r * 0.22, 0, Math.PI * 2); ctx.fillStyle = '#9aa0a6'; ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2); ctx.fillStyle = '#b8bec4'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.1, r * 0.62, r * 0.24, 0, 0, Math.PI * 2); ctx.fillStyle = '#2b2b33'; ctx.fill();
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.1, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(sx * r * 0.28 + sx * 0.02 * r, -r * 0.08, r * 0.06, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.1, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, r * 0.3, r * 0.2, 0.15 * Math.PI, 0.85 * Math.PI); ctx.lineWidth = size * 0.04; ctx.stroke();
+      break;
+    }
+    case 'grub': { // a slow purple grub: squishy body, big eyes, smile
+      const sq = Math.sin((opts.t ?? 0) * 3) * r * 0.05;
+      ctx.beginPath(); ctx.ellipse(0, r * 0.2, r * 0.85, r * 0.55 + sq, 0, 0, Math.PI * 2); ctx.fillStyle = '#9b6bd6'; ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#7a4fb5'; for (const k of [-0.4, 0, 0.4]) { ctx.beginPath(); ctx.arc(r * k, r * 0.2, r * 0.45, 0.25 * Math.PI, 0.75 * Math.PI); ctx.stroke(); }
+      ctx.strokeStyle = '#1a1a1a';
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.1, r * 0.2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.3, -r * 0.08, r * 0.09, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.3, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.2, -r * 0.3); ctx.lineTo(sx * r * 0.35, -r * 0.7); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.35, -r * 0.72, r * 0.08, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke(); }
+      break;
+    }
+    case 'swiper': { // a teal imp with big grabby hands
+      const w = Math.sin((opts.t ?? 0) * 5) * r * 0.08;
+      ctx.beginPath(); ctx.arc(0, r * 0.05, r * 0.6, 0, Math.PI * 2); ctx.fillStyle = '#26b8a8'; ctx.fill(); ctx.stroke();
+      for (const sx of [-1, 1]) {
+        ctx.beginPath(); ctx.arc(sx * r * 0.2, -r * 0.55, r * 0.15, 0, Math.PI * 2); ctx.fillStyle = '#26b8a8'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx * r * 0.78, r * 0.1 + w, r * 0.24, 0, Math.PI * 2); ctx.fillStyle = '#7fe8dc'; ctx.fill(); ctx.stroke();
+        for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(sx * r * 0.78 + k * r * 0.1, r * 0.2 + w); ctx.lineTo(sx * r * 0.78 + k * r * 0.1, r * 0.42 + w); ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(sx * r * 0.24, -r * 0.05, r * 0.15, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.26, -r * 0.03, r * 0.07, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.25, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      break;
+    }
+    case 'guardian': { // a sleepy stone guardian, eyes shut (or half open when it has been hit)
+      const hurt = opts.hits ?? 0;
+      rr(ctx, -r * 0.8, -r * 0.7, r * 1.6, r * 1.5, r * 0.45); ctx.fillStyle = '#9aa0ad'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5fae4a'; ctx.beginPath(); ctx.arc(-r * 0.5, -r * 0.65, r * 0.2, 0, Math.PI * 2); ctx.arc(-r * 0.2, -r * 0.72, r * 0.16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = Math.max(2, size * 0.06);
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        if (hurt) { ctx.arc(sx * r * 0.32, -r * 0.1, r * 0.17, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.32, -r * 0.05, r * 0.07, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill(); }
+        else { ctx.arc(sx * r * 0.32, -r * 0.1, r * 0.17, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke(); }
+      }
+      ctx.beginPath(); ctx.arc(0, r * 0.35, r * 0.22, hurt ? 1.1 * Math.PI : 0.15 * Math.PI, hurt ? 1.9 * Math.PI : 0.85 * Math.PI); ctx.stroke();
+      break;
+    }
     default: break;
   }
   ctx.restore();
@@ -304,7 +386,7 @@ function drawTile(ctx, s, x, y, ui) {
     ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
     ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
-    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
+    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
   } else {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
@@ -369,6 +451,10 @@ function drawTerrain(ctx, kind, r) {
     ctx.fillStyle = 'rgba(190,140,90,0.8)';
     for (const [bx, by, br] of [[-18, 20, 5], [4, 14, 4], [20, 24, 6], [-2, 28, 3]]) { ctx.beginPath(); ctx.arc(cx + bx * u, cy + by * u, br * u, 0, Math.PI * 2); ctx.fill(); }
     text(ctx, 'MUD 2', r.x + 8 * u, r.y + 14 * u, { size: 12, weight: 900, color: '#fff', stroke: '#2d1a0b' });
+  } else if (kind === 'plant') {
+    // A snapping plant: stands still, mouth open. Step on it and it snaps (you lose the rest of your turn).
+    drawIcon(ctx, 'plant', cx, cy - 6 * u, r.w * 0.72);
+    text(ctx, 'SNAP!', cx, r.y + r.h - 11 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#1b4d1e' });
   } else if (kind === 'hole') {
     // A sinkhole: dark pit with rings and a no-stopping cross.
     for (let k = 3; k >= 0; k--) {
@@ -455,7 +541,9 @@ function drawGuides(ctx, s, ui) {
     return;
   }
 
-  const reach = new Map(g.reach.map((q) => [q.y * s.cols + q.x, q.cost]));
+  // A snapping plant is not lit up (you can still step on it, but the board does not invite you to).
+  const lit = g.reach.filter((q) => !s.terrain || s.terrain[q.y * s.cols + q.x] !== 'plant');
+  const reach = new Map(lit.map((q) => [q.y * s.cols + q.x, q.cost]));
   const bootsOnly = new Set(g.reach.filter((q) => q.boots).map((q) => q.y * s.cols + q.x));
   const stealSet = new Set(g.steals.map((q) => q.y * s.cols + q.x));
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) {
@@ -496,6 +584,100 @@ function drawGuides(ctx, s, ui) {
   }
 }
 
+// The key thief, roaming monsters and the chest guardian. Everything they will do next round is drawn as an
+// arrow, so nothing is a surprise.
+function drawCritters(ctx, s, ui) {
+  if (!s.cfg.critters) return;
+  const T = tileSize(s);
+  const tag = (r, str, color = '#fff') => {
+    ctx.font = `900 12px ${FONT}`;
+    const w = ctx.measureText(str).width + 12;
+    rr(ctx, r.x + r.w / 2 - w / 2, r.y + r.h - 22, w, 17, 8); ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fill();
+    text(ctx, str, r.x + r.w / 2, r.y + r.h - 13, { size: 12, weight: 900, color, align: 'center' });
+  };
+  const telegraph = (from, to, color, str) => {
+    const a = centerOf(s, from.x, from.y), b = centerOf(s, to.x, to.y);
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    ctx.save();
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 5; ctx.strokeStyle = color; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a.x + (dx / len) * T * 0.3, a.y + (dy / len) * T * 0.3); ctx.lineTo(b.x - (dx / len) * T * 0.3, b.y - (dy / len) * T * 0.3); ctx.stroke();
+    ctx.setLineDash([]);
+    arrowAt(ctx, b.x - (dx / len) * T * 0.22, b.y - (dy / len) * T * 0.22, dx, dy, T * 0.16, color);
+    const r = tileRect(s, to.x, to.y);
+    ctx.lineWidth = 4; ctx.strokeStyle = color; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(ui.t * 6);
+    rr(ctx, r.x + 5, r.y + 5, r.w - 10, r.h - 10, 14); ctx.stroke();
+    ctx.restore();
+    void str;
+  };
+  if (s.guardian && guardianActive(s)) {
+    const r = tileRect(s, s.guardian.x, s.guardian.y);
+    drawIcon(ctx, 'guardian', r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.58, { hits: s.guardian.hits });
+    tag(r, s.guardian.hits ? 'OUCH! 1 more' : 'GUARDIAN zZ', '#ffe14a');
+  }
+  for (const m of s.monsters) {
+    const r = tileRect(s, m.x, m.y);
+    if (m.plan) telegraph(m, m.plan, '#c58bff', 'NEXT');
+    drawIcon(ctx, m.kind, r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.62, { t: ui.t });
+    tag(r, isNapping(s) ? 'zZ NAPPING' : m.stun > 0 ? 'zZ DIZZY' : m.slow > 0 ? 'NETTED' : m.kind === 'grub' ? 'GRUB' : 'SWIPER', '#e3c8ff');
+  }
+  const th = s.thief;
+  if (th) {
+    const r = tileRect(s, th.x, th.y);
+    if (th.plan) telegraph(th, th.plan, '#ff4d3a', 'NEXT');
+    drawIcon(ctx, 'thief', r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.62, { t: ui.t });
+    if (th.carrying) { drawIcon(ctx, 'key', r.x + r.w - 22, r.y + 24, 30); }
+    tag(r, th.stun > 0 ? 'zZ DIZZY' : th.carrying ? 'GOT THE KEY!' : th.slow > 0 ? 'NETTED' : 'KEY THIEF', '#ff9a8a');
+  }
+  // While aiming the sword, ring everything it can hit.
+  if (ui.aim === 'sword' || ui.aim === 'net') {
+    for (const g of toolTargets(s, ui.aim)) {
+      const r = tileRect(s, g.x, g.y);
+      rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.3)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
+    }
+  }
+}
+
+// Friendly critters (butterflies, worms, bats...) wander round the edge of the board. They are only for show.
+const AMBIENT_HUES = { butterfly: ['#ff8fd1', '#ffd23f', '#7fd0ff', '#fff'], worm: ['#e8a0a0', '#c9b27a', '#a0d890', '#d9a0e8'], beetle: ['#5a8f3a', '#2a6fa8', '#8f3a3a', '#6a5acd'],
+  bat: ['#6b4c8a', '#4c6b8a', '#8a4c6b', '#4c8a6b'], firefly: ['#fff6a8', '#a8ffd0', '#ffb8f0', '#a8d8ff'], fish: ['#ff9f5a', '#5ad0ff', '#ffe14a', '#a0ff8a'] };
+function drawAmbientCritter(ctx, c, p, size) {
+  const col = AMBIENT_HUES[c.kind][c.hue];
+  ctx.save();
+  ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+  ctx.lineWidth = Math.max(1.5, size * 0.07); ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.fillStyle = col; ctx.lineJoin = 'round';
+  const u = size / 2;
+  if (c.kind === 'butterfly' || c.kind === 'bat') {
+    const flap = 0.35 + 0.65 * Math.abs(p.flap);
+    for (const sy of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-u * 0.1, sy * u * 0.7 * flap, u * 0.55, u * 0.8 * flap, sy * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(0, 0, u * 0.7, u * 0.18, 0, 0, Math.PI * 2); ctx.fillStyle = c.kind === 'bat' ? '#3a2a4a' : '#4a2a1a'; ctx.fill(); ctx.stroke();
+  } else if (c.kind === 'worm') {
+    for (let k = 4; k >= 0; k--) { ctx.beginPath(); ctx.arc(-k * u * 0.5, Math.sin(p.flap * 2 + k) * u * 0.18, u * (k === 0 ? 0.36 : 0.3), 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(u * 0.1, -u * 0.1, u * 0.07, 0, Math.PI * 2); ctx.fill();
+  } else if (c.kind === 'beetle') {
+    ctx.beginPath(); ctx.ellipse(0, 0, u * 0.7, u * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-u * 0.7, 0); ctx.lineTo(u * 0.7, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(u * 0.75, 0, u * 0.25, 0, Math.PI * 2); ctx.fillStyle = '#222'; ctx.fill();
+    for (const k of [-0.4, 0, 0.4]) { ctx.beginPath(); ctx.moveTo(k * u, -u * 0.45); ctx.lineTo(k * u + u * 0.15 * p.flap, -u * 0.8); ctx.moveTo(k * u, u * 0.45); ctx.lineTo(k * u - u * 0.15 * p.flap, u * 0.8); ctx.stroke(); }
+  } else if (c.kind === 'firefly') {
+    ctx.shadowColor = col; ctx.shadowBlur = 14 + 8 * p.flap;
+    ctx.beginPath(); ctx.arc(0, 0, u * 0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.beginPath(); ctx.arc(0, 0, u * 0.35, 0, Math.PI * 2); ctx.stroke();
+  } else if (c.kind === 'fish') {
+    ctx.beginPath(); ctx.ellipse(0, 0, u * 0.7, u * 0.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-u * 0.6, 0); ctx.lineTo(-u * 1.1, -u * 0.4 * (1 + 0.4 * p.flap)); ctx.lineTo(-u * 1.1, u * 0.4 * (1 + 0.4 * p.flap)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(u * 0.4, -u * 0.1, u * 0.07, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawAmbient(ctx, s, ui) {
+  if (!s.cfg.friendly) return;
+  const T = tileSize(s);
+  const a = tileRect(s, 0, 0), b = tileRect(s, s.cols - 1, s.rows - 1);
+  const box = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x) + T, y1: Math.max(a.y, b.y) + T };
+  const t = ui.calm ? 0 : ui.t;
+  for (const c of ambientCritters(s.seed, s.levelIndex, s.ladder[s.levelIndex])) drawAmbientCritter(ctx, c, ambientPos(c, t, box), 30);
+}
+
 function drawBoard(ctx, s, ui) {
   const T = tileSize(s);
   const top = boardTop(s);
@@ -508,6 +690,7 @@ function drawBoard(ctx, s, ui) {
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) drawTile(ctx, s, x, y, ui);
 
   if (s.phase === 'playing' && !ui.anim) drawGuides(ctx, s, ui);
+  drawCritters(ctx, s, ui);
 
   // Player markers: avatar plus a shape (so color is never the only clue).
   s.players.forEach((p, i) => {
@@ -530,7 +713,7 @@ function drawBoard(ctx, s, ui) {
     ctx.restore();
     text(ctx, 'LOOSE KEY!', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
   }
-  // Dizzy players (pushed last turn) cannot walk on their next turn.
+  // Dizzy players (pushed or bombed) cannot walk on their next turn.
   s.players.forEach((p) => {
     if (!p.stunned || !p.pos) return;
     const r = tileRect(s, p.pos.x, p.pos.y);
@@ -616,8 +799,10 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
   text(ctx, 'coins', x + 142 + numW, y + 66, { size: 16, weight: 600, color: '#ddd' });
   if (active) text(ctx, 'YOUR TURN', x + 100, y + 82, { size: 15, color: '#ffe14a' });
   // Power-up slots: icon, count, name and the key to press. They glow when you can use them.
-  ITEM_ORDER.forEach((kind, j) => {
-    const sr = itemRect(i, j);
+  const order = itemOrder(s);
+  order.forEach((kind, j) => {
+    const sr = itemRect(i, j, order.length);
+    const slim = order.length > 5;
     const own = p.inv[kind] > 0;
     const usable = active && itemUsable(s, kind);
     ctx.save();
@@ -627,9 +812,9 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
     ctx.lineWidth = usable ? 3 : 2; ctx.strokeStyle = usable ? '#ffe14a' : 'rgba(255,255,255,0.35)'; ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = own ? 1 : 0.35;
-    drawIcon(ctx, kind, sr.x + 18, sr.y + 17, 26);
-    text(ctx, `x${p.inv[kind]}`, sr.x + 36, sr.y + 17, { size: 17, color: '#fff' });
-    text(ctx, kind === 'boots' && active && ui.boots ? 'Boots ON' : ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
+    drawIcon(ctx, kind, sr.x + (slim ? 14 : 18), sr.y + 17, slim ? 22 : 26);
+    text(ctx, `x${p.inv[kind]}`, sr.x + (slim ? 27 : 36), sr.y + 17, { size: slim ? 14 : 17, color: '#fff' });
+    text(ctx, kind === 'boots' && active && ui.boots ? (slim ? 'ON' : 'Boots ON') : ITEM_INFO[kind].label, sr.x + (slim ? 3 : 5), sr.y + 36, { size: slim ? 8 : 10, weight: 700, color: '#fff' });
     // Key chip: the letter to press.
     rr(ctx, sr.x + sr.w - 21, sr.y + sr.h - 19, 16, 15, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
     text(ctx, ITEM_INFO[kind].key.toUpperCase(), sr.x + sr.w - 13, sr.y + sr.h - 11, { size: 11, weight: 900, color: '#111', align: 'center' });
@@ -782,7 +967,9 @@ function drawActionBar(ctx, s, ui) {
   rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(15,15,25,0.9)'; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; ctx.stroke();
   const aim = ui.aim === 'grapple';
-  const pr = ui.aim === 'glove' ? { title: 'Who do you push?', sub: 'Click the player, or press an arrow toward them. Esc cancels.' }
+  const pr = ui.aim === 'glove' ? { title: 'Who do you push?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
+    : ui.aim === 'sword' ? { title: 'Where do you swing?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
+    : ui.aim === 'net' ? { title: 'Where do you throw the net?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
   text(ctx, fit(ctx, pr.title, 380, 22, 800), x + 16, y + 21, { size: 22, weight: 800, color: '#ffe14a' });
   text(ctx, fit(ctx, pr.sub, 390, 15, 600), x + 16, y + 44, { size: 15, weight: 600, color: '#dde' });
@@ -841,6 +1028,7 @@ export function drawGame(ctx, s, ui, opts = {}) {
   drawBackground(ctx, biome, ui.t);
   s.players.forEach((_, i) => drawCard(ctx, s, i, 12, 12 + i * 154, 316, 146, ui));
   drawStatus(ctx, s, ui);
+  drawAmbient(ctx, s, ui);
   drawBoard(ctx, s, ui);
   if (s.phase === 'playing') drawActionBar(ctx, s, ui); else drawStandings(ctx, s, ui);
   drawHelp(ctx, s, ui);

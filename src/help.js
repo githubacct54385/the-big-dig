@@ -3,6 +3,7 @@
 import { RULES, HOT, WARM } from './logic.js';
 
 const boots = RULES.moveRange + RULES.bootsBonus;
+const C = RULES.critters;
 
 // A row is an icon (a drawIcon kind, 'sand', a hazard under `terrain`, or a `badge` text), a
 // heading and a few short lines (keep each line under 40 characters so it fits on screen).
@@ -21,7 +22,7 @@ export const PAGES = [
       { icon: 'coin', head: 'Coin', lines: [`Worth ${RULES.coinValue} point.`] },
       { icon: 'gem', head: 'Gem', lines: [`Worth ${RULES.gemValue} points!`] },
       { icon: 'sand', head: 'Sand', lines: ['Just sand. Try again next turn!'] },
-      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove.', 'Keep them, then use them when you', 'want. Using one is free!'] },
+      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove,', 'sword, net. Keep them and use them', 'when you want to.'] },
     ],
   },
   {
@@ -45,7 +46,7 @@ export const PAGES = [
     id: 'detector', title: 'Detector and bomb', diagram: 'detector',
     rows: [
       { icon: 'detector', head: 'Metal Detector (D)', lines: ['Tells you how close the key or a', 'chest is to the square you stand on.', `HOT: ${HOT} squares or less.`, `WARM: ${WARM} or less. COLD: far.`] },
-      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your whole row! Coins, gems', 'and power-ups are yours. The key and', 'chests pop out, ready to dig. It also', 'smashes boulders.'] },
+      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your row: loot is yours,', 'chests pop out, boulders break.', 'Players next to you fly back dizzy', 'and a key holder drops the key!'] },
     ],
   },
   {
@@ -68,8 +69,17 @@ export const PAGES = [
     rows: [
       { icon: 'glove', head: 'Glove (F): PUSH!', lines: [`Next to a player? Shove them ${RULES.gloveShove} squares`, 'away. It ends your turn.'] },
       { icon: 'key', head: 'Key falls out!', lines: ['If the key holder is not safe, the', 'key drops where they stood. Walk', 'onto it to pick it up!'] },
-      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed player cannot walk on', 'their next turn. They can still dig.'] },
+      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed or bombed player cannot', 'walk next turn. They can still dig.'] },
       { badge: '=', head: 'Chests are shared', lines: ['The key holder can stand on a chest', 'even if a rival is on it.'] },
+    ],
+  },
+  {
+    id: 'swordnet', title: 'Sword and net (monsters on)', diagram: 'swordnet',
+    rows: [
+      { icon: 'sword', head: 'Sword (W): one swing', lines: ['Hit a thief, monster or guardian next', `to you. Ends your turn. Dizzy ${C.monsterStun} rounds.`] },
+      { icon: 'net', head: 'Net (E): SLOW!', lines: [`Throw it up to ${C.netReach} squares away. It moves`, `every other round for ${C.netSlow} rounds. Free!`] },
+      { icon: 'bomb', head: 'Bomb', lines: ['Stuns every critter in your row, hits', 'the guardian and pops plants.'] },
+      { icon: 'glove', head: 'Glove', lines: ['Knocks a monster or the thief back,', 'or pulls a plant out of the ground.'] },
     ],
   },
   {
@@ -81,6 +91,33 @@ export const PAGES = [
       { badge: ':)', head: 'Nothing hurts!', lines: ['Nobody loses coins to hazards.'] },
     ],
   },
+  {
+    id: 'plants', title: 'Snapping plants (monsters on)', diagram: 'plants',
+    rows: [
+      { icon: 'plant', head: 'Snapping plant', lines: ['Step on it and SNAP! The rest of', 'your turn is lost. Nothing else is.'] },
+      { badge: '>', head: 'Walk around it', lines: ['You can stop next to it, but you', 'cannot walk through it.'] },
+      { icon: 'bomb', head: 'Bomb it', lines: ['A bomb in its row blows it away.'] },
+      { icon: 'glove', head: 'Glove it', lines: ['Stand next to it and press F to', 'pull it out of the ground.'] },
+    ],
+  },
+  {
+    id: 'thief', title: 'The key thief (monsters on)', diagram: 'thief',
+    rows: [
+      { icon: 'thief', head: 'The key thief', lines: ['When the key is out it dashes in,', `${C.thiefDash} squares a round. A red arrow shows`, 'where it will be next round.'] },
+      { icon: 'key', head: 'It grabs the key', lines: ['From a holder who is not safe, or', 'a loose key. Then it runs away.'] },
+      { badge: 'T', head: 'Take it back!', lines: ['Stand next to it, press STEAL (T).', 'It is free, and then you are safe.'] },
+      { badge: '!', head: 'Or make it drop it', lines: ['Sword, glove, bomb or hook work.', `It gives up after ${C.thiefHold} rounds.`] },
+    ],
+  },
+  {
+    id: 'monsters', title: 'Monsters and the guardian', diagram: 'monsters',
+    rows: [
+      { icon: 'grub', head: 'Grub', lines: ['Slow. If it grabs you, you cannot', 'walk next turn. You can still dig.'] },
+      { icon: 'swiper', head: 'Swiper', lines: ['Swipes one of your power-ups.', 'Never coins. Never the key.'] },
+      { icon: 'guardian', head: 'Guardian', lines: ['Sleeps on the locked chest. Hit it', `${C.guardianHits} times (sword W), on different`, 'turns. A bomb is a hit too.'] },
+      { badge: '->', head: 'Watch the arrows', lines: ['Monsters move after every player.', 'A purple arrow shows their next step.'] },
+    ],
+  },
 ];
 
 export const PAGE_INDEX = Object.fromEntries(PAGES.map((p, i) => [p.id, i]));
@@ -88,8 +125,14 @@ export const PAGE_INDEX = Object.fromEntries(PAGES.map((p, i) => [p.id, i]));
 // The first time you dig up each power-up, a card explains it (and links to its help page).
 export const TIPS = {
   detector: { page: 'detector', lines: ['Press D on your turn.', 'It says HOT, WARM or COLD:', 'how close the key or a chest is', 'to the square you stand on.'] },
-  bomb: { page: 'detector', lines: ['Press B on your turn.', 'Your whole row goes boom!', 'Coins and gems are yours,', 'and boulders get smashed.'] },
+  bomb: { page: 'detector', lines: ['Press B. Your row goes boom!', 'Coins and gems are yours.', 'Players next to you fly back', 'and drop the key!'] },
   boots: { page: 'boots', lines: ['Press S to see the orange squares.', `Walk to one and you get ${RULES.bootsBonus} extra`, 'steps for that turn!'] },
   glove: { page: 'glove', lines: ['Press F next to a player.', `They slide ${RULES.gloveShove} squares and get dizzy.`, 'A key holder drops the key!', 'Walk onto the key to take it.'] },
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },
+  sword: { page: 'swordnet', lines: ['Press W next to a monster, the', 'key thief or a sleeping guardian.', 'Monsters get scared and dizzy.', `A guardian needs ${C.guardianHits} hits!`] },
+  net: { page: 'swordnet', lines: ['Press E when a thief or monster', `is ${C.netReach} squares away or closer.`, 'It slows right down for a while.'] },
+  plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! You lose', 'the rest of your turn.', 'Walk around it, or clear it', 'with a bomb or the glove.'] },
+  thief: { page: 'thief', icon: 'thief', title: 'The key thief is here!', lines: ['It wants the key! The red arrow', 'shows where it goes next.', 'If it grabs it, stand next to it', 'and press T to take it back.'] },
+  monster: { page: 'monsters', icon: 'grub', title: 'A monster is roaming!', lines: ['It moves after all the players.', 'The purple arrow shows its step.', 'A grab costs you a turn of walking,', 'a swipe costs one power-up.'] },
+  guardian: { page: 'monsters', icon: 'guardian', title: 'A guardian sleeps here!', lines: ['The locked chest has a guardian.', `Hit it ${C.guardianHits} times with swords (W)`, 'on different turns, or bomb it.'] },
 };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, moveTo, dig, step, RULES } from '../src/logic.js';
-import { actionState, turnPrompt, itemPrompt, itemUsable, usableItems, grappleDirection, guides, ITEM_INFO } from '../src/ui.js';
+import { actionState, turnPrompt, itemPrompt, itemUsable, usableItems, grappleDirection, guides, ITEM_INFO, itemOrder, ITEM_ORDER } from '../src/ui.js';
 
 const mk = (n = 2) => createGame({ seed: 11, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, avatar: i })), levels: 5, stealCost: 0, hazards: false });
 const give = (s, who, inv) => ({ ...s, players: s.players.map((p, i) => (i === who ? { ...p, inv: { ...p.inv, ...inv } } : p)) });
@@ -63,4 +63,24 @@ test('guides light up exactly the squares reachable within the steps left', () =
   s = step(s, 1, 0);
   assert.ok(guides(s).reach.every((r) => r.cost <= RULES.moveRange - 1));
   assert.equal(dig(s).active, 1);
+});
+
+test('the sword and the net only get card slots, prompts and keys when monsters are on', () => {
+  const off = mk(), on = createGame({ seed: 11, players: [{ name: 'A' }, { name: 'B' }], levels: 5, stealCost: 0, hazards: false, critters: true });
+  assert.deepEqual(itemOrder(off), ITEM_ORDER.slice(0, 5));
+  assert.deepEqual(itemOrder(on), ITEM_ORDER);
+  assert.equal(ITEM_INFO.sword.key, 'w');
+  assert.equal(ITEM_INFO.net.key, 'e');
+  assert.equal(new Set(ITEM_ORDER.map((k) => ITEM_INFO[k].key)).size, ITEM_ORDER.length, 'every power-up has its own key');
+  assert.equal(itemUsable(give(on, 0, { sword: 1 }), 'sword'), false, 'nothing next to you to hit');
+});
+
+test('the steal button turns into "take the key back" while the thief runs off with it', () => {
+  let s = createGame({ seed: 11, players: [{ name: 'A' }, { name: 'B' }], levels: 5, stealCost: 0, hazards: false, critters: true });
+  s = { ...s, holder: null, thief: { x: 1, y: 1, plan: null, carrying: true, carried: 0, stun: 0, slow: 0 }, thiefUsed: true };
+  assert.equal(actionState(s).steal.enabled, true);
+  assert.match(turnPrompt(s).title, /thief/i);
+  const far = { ...s, thief: { ...s.thief, x: 6, y: 4 } };
+  assert.equal(actionState(far).steal.enabled, false);
+  assert.match(actionState(far).steal.why, /Chase/);
 });
