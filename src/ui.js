@@ -1,14 +1,15 @@
 // Pure helpers that decide what the screen should tell the active player (prompts, which
 // actions are possible, where a hook can go). No DOM, canvas or clock, so they can be tested.
-import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets, canUseBoots } from './logic.js';
+import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTargets, canUseBoots, gloveTargets } from './logic.js';
 
 // Order matters: this is the order of the power-up slots on a player card.
-export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple'];
+export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple', 'glove'];
 export const ITEM_INFO = {
-  detector: { label: 'Detector', key: 'd', prompt: 'Press D to use the Metal Detector!' },
+  detector: { label: 'Detect', key: 'd', prompt: 'Press D to use the Metal Detector!' },
   bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
   boots: { label: 'Boots', key: 's', prompt: 'Press S to see how far the boots take you!' },
   grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
+  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUSH a player next to you!' },
 };
 
 // Is this power-up worth using right now? (It must be owned, and make sense.)
@@ -20,6 +21,7 @@ export function itemUsable(s, item, who = s.active) {
     const t = grappleTargets(s, who);
     return t.pulls.length + t.grab.length > 0;
   }
+  if (item === 'glove') return gloveTargets(s, who).length > 0;
   return true;
 }
 

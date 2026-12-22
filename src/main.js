@@ -1,5 +1,5 @@
 // Browser glue: menu, keyboard, animation loop, sound. All game rules live in logic.js.
-import { createGame, step, moveTo, dig, steal, pass, grapple, useItem, advance, MIN_PLAYERS, MAX_PLAYERS } from './logic.js';
+import { createGame, step, moveTo, dig, steal, pass, grapple, push, gloveTargets, useItem, advance, MIN_PLAYERS, MAX_PLAYERS } from './logic.js';
 import { ITEM_ORDER, itemUsable, grappleDirection } from './ui.js';
 import { MIN_LEVELS, MAX_LEVELS } from './biomes.js';
 import { computeAwards } from './awards.js';
@@ -167,6 +167,7 @@ const BLOCKED = {
   occupied: 'Somebody is standing there.', 'off-board': 'That is the edge of the board.', 'too-far-to-steal': 'Get right next to the key holder first.',
   'no-key-holder': 'Nobody has the key yet.', 'own-key': 'You already have the key!', 'boots-active': 'Your boots are already on!',
   'not-straight': 'The hook needs a straight line.', 'too-far-to-grab': 'Too far to grab! (3 squares at most)',
+  'too-far-to-push': 'The glove only reaches players right next to you.',
   'chest-needs-rest': 'You moved this turn. Dig the chest next turn!',
   rock: 'A boulder is in the way! A bomb can break it.', hole: 'You cannot stop on a sinkhole. Walk across it!',
 };
@@ -236,6 +237,13 @@ function onEvents(events) {
         audio.sfx('bomb');
         if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
         toast(e.rocks ? `${p} bombed a row and smashed ${e.rocks === 1 ? 'a boulder' : e.rocks + ' boulders'}!` : `${p} bombed a whole row!`); break;
+      case 'push': {
+        audio.sfx('steal');
+        if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 7 };
+        ui.aim = null;
+        toast(`${p} pushed ${game.players[e.target].name}!${e.dropped ? ' The KEY fell out! Walk onto it!' : ''} ${game.players[e.target].name} is dizzy next turn.`, 4.5); break;
+      }
+      case 'keyPickup': audio.sfx('key'); burst(cx, cy, COLORS.key, 16); toast(`${p} picked up the key!`, 3); break;
       case 'rock-break': burst(cx, cy, '#8d93a0', 12); break;
       case 'detector': {
         audio.sfx('detector', e.level);
@@ -329,7 +337,11 @@ window.addEventListener('keydown', (e) => {
   const dirs = { ArrowLeft: [-1 * flip, 0], ArrowRight: [1 * flip, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (dirs[k]) {
     const [dx, dy] = dirs[k];
-    if (ui.aim === 'grapple') {
+    if (ui.aim === 'glove') {
+      const me = game.players[game.active].pos;
+      const t = gloveTargets(game).find((g) => Math.sign(g.x - me.x) === dx && Math.sign(g.y - me.y) === dy);
+      if (t) { ui.aim = null; apply(push(game, t.player)); } else toast('Nobody is that way.');
+    } else if (ui.aim === 'grapple') {
       const tg = grappleDirection(game, dx, dy);
       if (tg) { ui.aim = null; apply(grapple(game, tg.x, tg.y)); } else toast('The hook cannot go that way.');
     } else apply(step(game, dx, dy, { boots: ui.boots }));
@@ -340,6 +352,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'b' && !e.repeat) apply(useItem(game, 'bomb'));
   else if (k === 's' && !e.repeat) toggleBoots();
   else if (k === 'g' && !e.repeat) toggleAim();
+  else if (k === 'f' && !e.repeat) toggleGlove();
 });
 
 // Boots: press S (or click the boots) to light up the squares they add; press again to turn
@@ -349,6 +362,18 @@ function toggleBoots() {
   if (game.boosted) { toast('Your boots are already on!'); return; }
   ui.boots = !ui.boots;
   toast(ui.boots ? 'Boots preview: orange squares are only for boots. Press S to cancel.' : 'Boots saved for later.', 3);
+}
+
+// Glove: press F (or click the Glove). One player in reach is pushed at once; with two or more
+// in reach, pick one by clicking them or pressing an arrow key toward them.
+function toggleGlove() {
+  if (ui.aim === 'glove') { ui.aim = null; return; }
+  if (game.players[game.active].inv.glove < 1) { apply(push(game, -1)); return; }
+  const t = gloveTargets(game);
+  if (!t.length) { toast('Nobody is next to you to push.'); return; }
+  if (t.length === 1) { apply(push(game, t[0].player)); return; }
+  ui.aim = 'glove';
+  toast('Pick who to push: click them or press an arrow toward them.', 4);
 }
 
 // Hook aiming: press G (or click the Hook) once to aim, then pick a lit square or an arrow key.
@@ -443,6 +468,7 @@ canvas.addEventListener('click', (e) => {
     else if (b === BTN.steal) apply(steal(game));
     else if (b === BTN.skip) apply(pass(game));
     else if (b.item === 'grapple') toggleAim();
+    else if (b.item === 'glove') toggleGlove();
     else if (b.item === 'boots') toggleBoots();
     else if (b.item) apply(useItem(game, b.item));
     return;
@@ -451,6 +477,11 @@ canvas.addEventListener('click', (e) => {
   if (game.phase === 'levelEnd') { finishLevel(); return; }
   const tile = tileAt(game, pt.x, pt.y);
   if (!tile) { if (ui.aim) ui.aim = null; return; }
+  if (ui.aim === 'glove') {
+    const t = gloveTargets(game).find((g) => g.x === tile.x && g.y === tile.y);
+    if (t) { ui.aim = null; apply(push(game, t.player)); } else toast('Click a player next to you.');
+    return;
+  }
   if (ui.aim === 'grapple') {
     const r = grapple(game, tile.x, tile.y);
     if (r.lastBlocked === null) ui.aim = null;

@@ -15,7 +15,7 @@ const DRY_LIMIT = 40; // turns in a row without a single dig before we call it a
 function run(players, stealCost, bots, games, seedBase) {
   const r = {
     players, stealCost, bots: bots.join('/'), games, seatWins: new Array(players).fill(0),
-    steals: 0, turns: 0, coins: 0, capHits: 0, protectViolations: 0, maxDry: 0, chases: 0, grapples: 0, boots: 0,
+    steals: 0, turns: 0, coins: 0, capHits: 0, protectViolations: 0, maxDry: 0, chases: 0, grapples: 0, boots: 0, pushes: 0,
   };
   for (let g = 0; g < games; g++) {
     const res = playGame({ seed: seedBase + g, players, levels: LEVELS, stealCost, bots });
@@ -24,14 +24,14 @@ function run(players, stealCost, bots, games, seedBase) {
     r.steals += res.steals; r.turns += res.turns; r.coins += res.total;
     r.capHits += res.stuck ? 1 : 0; r.protectViolations += res.protectViolations;
     r.maxDry = Math.max(r.maxDry, res.maxDry); r.chases += res.maxDry >= DRY_LIMIT ? 1 : 0;
-    r.grapples += res.grapples; r.boots += res.boots;
+    r.grapples += res.grapples; r.pushes += res.pushes; r.boots += res.boots;
   }
   r.seatWinRate = r.seatWins.map((w) => w / games);
   r.firstWinRate = r.seatWinRate[0];
   r.expected = 1 / players;
   r.worstSeatGap = Math.max(...r.seatWinRate.map((x) => Math.abs(x - r.expected)));
   r.avgSteals = r.steals / games; r.avgTurns = r.turns / games; r.avgCoins = r.coins / games;
-  r.avgGrapples = r.grapples / games; r.avgBoots = r.boots / games;
+  r.avgGrapples = r.grapples / games; r.avgPushes = r.pushes / games; r.avgBoots = r.boots / games;
   r.pass = {
     firstPlayer: Math.abs(r.firstWinRate - r.expected) <= 0.03,
     everySeat: r.worstSeatGap <= 0.03,
@@ -119,7 +119,7 @@ if (args.includes('--tune')) {
       r.allGreedy = { firstWinRate: g.firstWinRate, seatWinRate: g.seatWinRate, worstSeatGap: g.worstSeatGap, avgSteals: g.avgSteals, avgTurns: g.avgTurns, stuck: g.capHits, chases: g.chases, maxDry: g.maxDry, protect: g.protectViolations, avgGrapples: g.avgGrapples, avgBoots: g.avgBoots };
       r.kind = 'skill';
       results.push(r);
-      console.log(`${players}p steal=${stealCost}: greedy wins ${pct(r.firstWinRate)} vs fair share ${pct(r.expected)}; all-greedy seat-0 ${pct(g.firstWinRate)}, worst seat gap ${pct(g.worstSeatGap)}; steals ${g.avgSteals.toFixed(2)}/game; hooks ${g.avgGrapples.toFixed(2)}, boots ${g.avgBoots.toFixed(2)}; stuck ${g.capHits}; chases ${g.chases} (max dry ${g.maxDry}); breaks ${g.protectViolations}`);
+      console.log(`${players}p steal=${stealCost}: greedy wins ${pct(r.firstWinRate)} vs fair share ${pct(r.expected)}; all-greedy seat-0 ${pct(g.firstWinRate)}, worst seat gap ${pct(g.worstSeatGap)}; steals ${g.avgSteals.toFixed(2)}/game; hooks ${g.avgGrapples.toFixed(2)}, pushes ${g.avgPushes.toFixed(2)}, boots ${g.avgBoots.toFixed(2)}; stuck ${g.capHits}; chases ${g.chases} (max dry ${g.maxDry}); breaks ${g.protectViolations}`);
     }
   }
 }

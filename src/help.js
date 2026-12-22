@@ -21,7 +21,7 @@ export const PAGES = [
       { icon: 'coin', head: 'Coin', lines: [`Worth ${RULES.coinValue} point.`] },
       { icon: 'gem', head: 'Gem', lines: [`Worth ${RULES.gemValue} points!`] },
       { icon: 'sand', head: 'Sand', lines: ['Just sand. Try again next turn!'] },
-      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots and hook.', 'Keep them, then use them when you', 'want. Using one is free!'] },
+      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove.', 'Keep them, then use them when you', 'want. Using one is free!'] },
     ],
   },
   {
@@ -64,6 +64,15 @@ export const PAGES = [
     ],
   },
   {
+    id: 'glove', title: 'Push glove', diagram: 'steal',
+    rows: [
+      { icon: 'glove', head: 'Glove (F): PUSH!', lines: [`Next to a player? Shove them ${RULES.gloveShove} squares`, 'away. It ends your turn.'] },
+      { icon: 'key', head: 'Key falls out!', lines: ['If the key holder is not safe, the', 'key drops where they stood. Walk', 'onto it to pick it up!'] },
+      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed player cannot walk on', 'their next turn. They can still dig.'] },
+      { badge: '=', head: 'Chests are shared', lines: ['The key holder can stand on a chest', 'even if a rival is on it.'] },
+    ],
+  },
+  {
     id: 'hazards', title: 'Rocks, mud and sinkholes', diagram: 'hazards',
     rows: [
       { terrain: 'rock', head: 'ROCK', lines: ['A big boulder blocks the way.', 'Walk around it, or use a bomb!'] },
@@ -81,5 +90,6 @@ export const TIPS = {
   detector: { page: 'detector', lines: ['Press D on your turn.', 'It says HOT, WARM or COLD:', 'how close the key or a chest is', 'to the square you stand on.'] },
   bomb: { page: 'detector', lines: ['Press B on your turn.', 'Your whole row goes boom!', 'Coins and gems are yours,', 'and boulders get smashed.'] },
   boots: { page: 'boots', lines: ['Press S to see the orange squares.', `Walk to one and you get ${RULES.bootsBonus} extra`, 'steps for that turn!'] },
+  glove: { page: 'glove', lines: ['Press F next to a player.', `They slide ${RULES.gloveShove} squares and get dizzy.`, 'A key holder drops the key!', 'Walk onto the key to take it.'] },
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },
 };
