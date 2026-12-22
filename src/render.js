@@ -1,6 +1,6 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
-import { standings, placeOf, visibleKind, focus, routePath, RULES } from './logic.js';
+import { standings, placeOf, visibleKind, focus, routePath, gloveTargets, RULES } from './logic.js';
 import { actionState, turnPrompt, itemPrompt, itemUsable, guides, ITEM_ORDER, ITEM_INFO } from './ui.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
@@ -24,8 +24,8 @@ export const BTN = {
   steal: { x: 936, y: 653, w: 172, h: 52, label: 'STEAL KEY!', sub: 'T' },
   skip: { x: 1116, y: 653, w: 136, h: 52, label: 'SKIP', sub: 'P' },
 };
-// The four power-up slots on a player card (clickable on the active player's card).
-export const itemRect = (i, j) => ({ x: 12 + 14 + j * 72, y: 12 + i * 154 + 96, w: 68, h: 46 });
+// The five power-up slots on a player card (clickable on the active player's card).
+export const itemRect = (i, j) => ({ x: 12 + 12 + j * 58, y: 12 + i * 154 + 96, w: 56, h: 46 });
 export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null, disabled = false, pulse = false } = {}) {
@@ -158,6 +158,13 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       ctx.beginPath(); ctx.arc(r * 0.1, r * 0.2, r * 0.5, -Math.PI * 0.55, Math.PI * 0.95); ctx.stroke();
       ctx.fillStyle = '#c0c8d0'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = Math.max(2, size * 0.05);
       ctx.beginPath(); ctx.moveTo(-r * 0.46, r * 0.35); ctx.lineTo(-r * 0.62, r * 0.05); ctx.lineTo(-r * 0.28, r * 0.15); ctx.closePath(); ctx.fill(); ctx.stroke();
+      break;
+    case 'glove': // boxing glove: a round fist on a cuff
+      ctx.beginPath(); ctx.moveTo(-r * 0.75, r * 0.2); ctx.quadraticCurveTo(-r * 0.85, -r * 0.7, -r * 0.1, -r * 0.8);
+      ctx.quadraticCurveTo(r * 0.8, -r * 0.9, r * 0.8, -r * 0.1); ctx.quadraticCurveTo(r * 0.8, r * 0.45, r * 0.15, r * 0.45); ctx.lineTo(-r * 0.4, r * 0.45); ctx.closePath();
+      ctx.fillStyle = '#ff4d3a'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.2, r * 0.22, 0, Math.PI * 2); ctx.fillStyle = '#ff8a7a'; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillRect(-r * 0.75, r * 0.45, r * 0.9, r * 0.35); ctx.strokeRect(-r * 0.75, r * 0.45, r * 0.9, r * 0.35);
       break;
     case 'shovel':
       ctx.rotate(opts.angle ?? 0.5);
@@ -297,7 +304,7 @@ function drawTile(ctx, s, x, y, ui) {
     ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
     ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
-    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
+    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
   } else {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
@@ -514,6 +521,29 @@ function drawBoard(ctx, s, ui) {
       if (s.protect > 0) drawIcon(ctx, 'shield', r.x + r.w - 20, r.y + 20, 26);
     }
   });
+
+  // A key that a push knocked loose: it bobs on its square until somebody walks onto it.
+  if (s.looseKey) {
+    const r = tileRect(s, s.looseKey.x, s.looseKey.y);
+    ctx.save(); ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 18 + 8 * Math.sin(ui.t * 6);
+    drawIcon(ctx, 'key', r.x + r.w / 2, r.y + r.h / 2 - 4 + Math.sin(ui.t * 5) * 4, T * 0.55);
+    ctx.restore();
+    text(ctx, 'LOOSE KEY!', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+  }
+  // Dizzy players (pushed last turn) cannot walk on their next turn.
+  s.players.forEach((p) => {
+    if (!p.stunned || !p.pos) return;
+    const r = tileRect(s, p.pos.x, p.pos.y);
+    text(ctx, 'zZ DIZZY', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
+  });
+  // Aiming the glove: ring every player in reach.
+  if (ui.aim === 'glove' && s.phase === 'playing') {
+    for (const g of gloveTargets(s)) {
+      const r = tileRect(s, g.x, g.y);
+      rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.35)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
+      text(ctx, 'PUSH!', r.x + r.w / 2, r.y + r.h - 12, { size: 14, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+    }
+  }
 
   // Dim level: only a circle around the active player is lit.
   const f = focus(s);
@@ -752,7 +782,8 @@ function drawActionBar(ctx, s, ui) {
   rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(15,15,25,0.9)'; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; ctx.stroke();
   const aim = ui.aim === 'grapple';
-  const pr = aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
+  const pr = ui.aim === 'glove' ? { title: 'Who do you push?', sub: 'Click the player, or press an arrow toward them. Esc cancels.' }
+    : aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
   text(ctx, fit(ctx, pr.title, 380, 22, 800), x + 16, y + 21, { size: 22, weight: 800, color: '#ffe14a' });
   text(ctx, fit(ctx, pr.sub, 390, 15, 600), x + 16, y + 44, { size: 15, weight: 600, color: '#dde' });
   const a = actionState(s);

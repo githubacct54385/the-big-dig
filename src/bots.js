@@ -3,7 +3,7 @@
 // A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
 import {
   moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
-  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, RULES,
+  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, RULES,
 } from './logic.js';
 
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -60,6 +60,10 @@ function randomTurn(s, rng) {
       if (turnOver(cur, me)) return cur;
     }
   }
+  if (inv('glove') > 0 && rng.next() < 0.3) {
+    const t = gloveTargets(cur);
+    if (t.length) return push(cur, rng.pick(t).player);
+  }
   for (const item of ['bomb', 'detector']) {
     if (inv(item) > 0 && rng.next() < 0.3) {
       cur = useItem(cur, item);
@@ -77,6 +81,7 @@ function randomTurn(s, rng) {
       if (rng.next() < 0.4) return approach(cur, chest[0]);
     }
   }
+  if (cur.looseKey && cur.holder === null && rng.next() < 0.5) return approach(cur, cur.looseKey);
   const digs = digSquares(cur);
   const spots = stealSpots(cur);
   const n = digs.length + (spots.length ? 1 : 0);
@@ -132,6 +137,8 @@ function greedyTurn(s, rng) {
   // 2. Open a plain chest we can see.
   const plain = find((k) => k === 'chest');
   if (plain.length) return goTo(plain[0]);
+  // 3a. A key a push knocked loose: run onto it.
+  if (cur.looseKey) return approach(cur, cur.looseKey);
   // 3. Grab a key we can see.
   const key = find((k) => k === 'key');
   if (key.length && cur.holder !== me) return goTo(key[0]);
@@ -139,6 +146,11 @@ function greedyTurn(s, rng) {
   if (cur.holder !== null && cur.holder !== me && cur.protect === 0) {
     const worth = lockedKnown.length > 0 || (cur.cfg.stealCost === 0 && rng.next() < 0.5);
     if (worth && cur.players[me].money >= cur.cfg.stealCost) {
+      // Push glove: knocks the key loose and stuns the holder, and costs no coins.
+      if (cur.players[me].inv.glove > 0) {
+        const hit = gloveTargets(cur).find((g) => g.player === cur.holder);
+        if (hit && (cur.cfg.stealCost > 0 || rng.next() < 0.5)) return push(cur, hit.player);
+      }
       if (canStealFrom(cur)) return steal(cur);
       const spots = stealSpots(cur);
       if (spots.length) {

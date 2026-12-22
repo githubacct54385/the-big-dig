@@ -67,3 +67,13 @@ Move 2 and move 3 are equally fair. Move 2 makes games about 3 to 7% longer and 
 - No endless chases (40 turns without a dig): **pass**, the longest stretch was 27 turns with random bots and 20 with greedy bots in the skill check.
 - No unreachable squares: **pass**, 0 of 12,000 audited levels.
 - Steal protection never broken: **pass**, 0 violations, checked inside the simulator on every steal plus an independent audit test.
+
+
+## Stage 1 (push glove, loose key, shared chest square), 3,000 games per row
+Run with `node scripts/playtest.js --games 3000 --levels 10`. Raw numbers: `playtest-results.json`, console: `playtest-output.txt`.
+
+- **Random bots, all 6 settings pass:** every seat within 3 points of fair, 0 stuck games, 0 endless chases, 0 broken protections, 0 of 12,000 audited levels with an unreachable square.
+- **Skill still beats luck:** one greedy bot wins 49 to 80% against random bots (fair share 25 to 50%). The glove is used about 0.4 to 0.7 times per game.
+- **What the bots found:** the first version let the player who picked up a loose key take it with no protection. With free glove pushes and a 2-coin steal, two greedy bots pushed the key back and forth for 50 turns (limit 40). A key picked up from the ground is now protected for 2 of the holder's turns like after a steal, and the chase is gone (longest dry stretch 31).
+- **Key slowdown (`RULES.holderSlow`, built but OFF):** with the key holder walking 1 step fewer, 400 all-greedy games gave more steals (7.1 against 5.5 for 2 players) and longer games (131 against 123 turns), so it makes the chase busier, not calmer. It stays off unless live play says the holder is too slippery.
+- **Chest sitting** is fixed by rule: the key holder may stand on a found locked chest even if a rival is on it. Covered by `test/glove.test.js`.

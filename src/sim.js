@@ -38,7 +38,7 @@ export function playGame({ seed, players, levels = 10, stealCost = 0, bots, onSt
   return {
     state: s, money, winners, turns: s.totalTurns, steals: s.players.reduce((a, p) => a + p.stats.steals, 0),
     stealCount, protectViolations, stuck, maxDry,
-    grapples: s.players.reduce((a, p) => a + p.stats.hooks, 0), boots: s.players.reduce((a, p) => a + p.stats.boots, 0),
+    grapples: s.players.reduce((a, p) => a + p.stats.hooks, 0), pushes: s.players.reduce((a, p) => a + p.stats.pushes, 0), boots: s.players.reduce((a, p) => a + p.stats.boots, 0),
     total: money.reduce((a, b) => a + b, 0),
   };
 }

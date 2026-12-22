@@ -28,6 +28,7 @@ const POWERUP_MESSAGES = {
   detector: { icon: 'detector', tone: 'orange', title: 'You found a metal detector!', sub: 'Press D to hear how close treasure is' },
   boots: { icon: 'boots', tone: 'orange', title: 'You found speed boots!', sub: 'Press S for 2 extra steps this turn' },
   grapple: { icon: 'grapple', tone: 'orange', title: 'You found a grappling hook!', sub: 'Press G to zip across or grab the key' },
+  glove: { icon: 'glove', tone: 'orange', title: 'You found a push glove!', sub: 'Press F to shove a player next to you' },
 };
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
