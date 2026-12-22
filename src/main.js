@@ -255,7 +255,10 @@ function onEvents(events) {
       case 'bomb':
         audio.sfx('bomb');
         if (motion()) { ui.fx.push({ type: 'row', y: e.y, t0: ui.t, dur: 0.8 }); ui.shake = { until: ui.t + 0.5, dur: 0.5, amp: 10 }; }
+        if (motion() && game.players[e.player].pos) { const c = game.players[e.player].pos; ui.fx.push({ type: 'ring', x: c.x, y: c.y, color: '#ff9f1c', t0: ui.t, dur: 0.8 }); }
         toast(e.rocks ? `${p} bombed a row and smashed ${e.rocks === 1 ? 'a boulder' : e.rocks + ' boulders'}!` : `${p} bombed a whole row!`); break;
+      case 'blast':
+        toast(`BOOM! ${game.players[e.target].name} was blown back and is dizzy.${e.dropped ? ' The KEY fell out! Walk onto it!' : ''}`, 4.5); break;
       case 'push': {
         audio.sfx('steal');
         if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 7 };

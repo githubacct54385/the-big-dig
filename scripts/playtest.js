@@ -162,12 +162,14 @@ function compare() {
 
 if (args.includes('--tune')) {
   // Knobs: move range, board size for 4 players, steal range. Random bots, 3 and 4 players.
-  const base = { hazards: { ...RULES.hazards }, moveRange: RULES.moveRange, stealRange: RULES.stealRange, b4: [...RULES.boards[4]], b3: [...RULES.boards[3]], critters: { ...RULES.critters } };
+  const base = { hazards: { ...RULES.hazards }, moveRange: RULES.moveRange, stealRange: RULES.stealRange, b4: [...RULES.boards[4]], b3: [...RULES.boards[3]], bombReach: RULES.bombReach, critters: { ...RULES.critters } };
   const variants = [
     ['move 2 (chosen)', () => {}],
     ['move 3 (old)', () => { RULES.moveRange = 3; }],
     ['move 4', () => { RULES.moveRange = 4; }],
     ['no hazards', () => { RULES.hazards = { ...RULES.hazards, rock: 0, mud: 0, hole: 0, extraFromLevel: 99, extra4p: 0 }; }],
+    ['no bomb blast', () => { RULES.bombReach = 0; }],
+    ['MON no bomb blast', () => { RULES.bombReach = 0; }, true],
     ['steal range 2', () => { RULES.stealRange = 2; }],
     ['4p board 7x5', () => { RULES.boards[4] = [7, 5]; }],
     ['4p board 8x6', () => { RULES.boards[4] = [8, 6]; }],
@@ -185,7 +187,7 @@ if (args.includes('--tune')) {
   console.log(`Tuning: ${GAMES} games per cell, ${LEVELS} levels, free steal, all-greedy bots (skilled play)\n`);
   console.log('variant                    players  turns  steals  1st-win  worst-seat-gap  max-dry  endless  stuck');
   for (const [name, apply, mon] of variants) {
-    RULES.hazards = base.hazards; RULES.moveRange = base.moveRange; RULES.stealRange = base.stealRange; RULES.boards[4] = [...base.b4]; RULES.boards[3] = [...base.b3]; RULES.critters = { ...base.critters };
+    RULES.hazards = base.hazards; RULES.moveRange = base.moveRange; RULES.stealRange = base.stealRange; RULES.bombReach = base.bombReach; RULES.boards[4] = [...base.b4]; RULES.boards[3] = [...base.b3]; RULES.critters = { ...base.critters };
     apply();
     for (const players of [2, 3, 4]) {
       const r = run(players, 0, new Array(players).fill('greedy'), GAMES, 700000, !!mon);

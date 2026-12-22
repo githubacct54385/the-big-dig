@@ -2,6 +2,9 @@
 
 Copy one block per game. Keep real names out of this public repo (use "Dad" and "Kid" or initials).
 
+## Bomb blast
+- [ ] Did you ever bomb on purpose to get the key? Did it feel unfair?
+
 ## Game: ____ (date ____, session ____)
 - Steal setting: free / 2 coins
 - Who went first (and swapped halfway?): ____

@@ -713,7 +713,7 @@ function drawBoard(ctx, s, ui) {
     ctx.restore();
     text(ctx, 'LOOSE KEY!', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
   }
-  // Dizzy players (pushed last turn) cannot walk on their next turn.
+  // Dizzy players (pushed or bombed) cannot walk on their next turn.
   s.players.forEach((p) => {
     if (!p.stunned || !p.pos) return;
     const r = tileRect(s, p.pos.x, p.pos.y);

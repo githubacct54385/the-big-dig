@@ -100,3 +100,11 @@ Run with `node scripts/playtest.js --games 5000 --critters both --json docs/play
 - **What the bots found, all fixed:** monsters knocked onto chests, the thief stopping on treasure squares, the thief stealing the key back forever, a player shoved onto the loose key never picking it up, and monster stand-offs in corridors (endless chases of 40+ turns). Fixes: knockback and thief stops avoid treasure, the thief leaves after losing the key, pickup happens at turn start, and after 12 turns in a row with no dig the thief leaves and monsters nap (and stop blocking) until someone digs.
 - **Tuning found almost nothing to change:** thief hold 2, 4 or 8 rounds, dash 2 or 4, a thief every level and guardian patience 4 or 16 all stay within noise and never make a stuck game or chase. Thief hold gives identical numbers because greedy bots retake the key straight away, so it stays a live-playtest question.
 - **Not built on purpose:** the stage 2 bomb blast on players (waiting for a yes), and the hook pulling monsters.
+
+
+## Stage 2 (bomb blast on players), 5,000 games per row
+Players within 1 square of the bomber are blown back 1 square and are dizzy, and an unprotected holder drops the key (a cornered one drops it on a free neighbouring square). `playtest-output.txt` and `playtest-results.json` now hold this run, so the table above is from the run before the blast.
+
+- **All rows pass, monsters off and on:** 0 stuck games, 0 endless chases, 0 broken protections.
+- **Bombs do not decide games:** one greedy bot against random bots wins 78.7%, 56.9% and 49.1% (2, 3, 4 players, free steal, monsters off), against 79.6%, 57.4% and 50.4% without the blast.
+- **Monsters on against off:** games are 0 to 4% longer, worst seat gap 1.6% at most.

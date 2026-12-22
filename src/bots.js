@@ -191,6 +191,13 @@ function greedyTurn(s, rng) {
   if (cur.holder !== null && cur.holder !== me && cur.protect === 0) {
     const worth = lockedKnown.length > 0 || (cur.cfg.stealCost === 0 && rng.next() < 0.5);
     if (worth && cur.players[me].money >= cur.cfg.stealCost) {
+      // Bomb right next to the holder: the key drops, then run onto it.
+      const theirs = cur.players[cur.holder].pos, mine = cur.players[me].pos;
+      const close = Math.max(Math.abs(theirs.x - mine.x), Math.abs(theirs.y - mine.y)) <= RULES.bombReach;
+      if (cur.players[me].inv.bomb > 0 && close && (cur.cfg.stealCost > 0 || rng.next() < 0.5)) {
+        const next = useItem(cur, 'bomb');
+        return turnOver(next, me) ? next : greedyTurn(next, rng);
+      }
       // Push glove: knocks the key loose and stuns the holder, and costs no coins.
       if (cur.players[me].inv.glove > 0) {
         const hit = gloveTargets(cur).find((g) => g.player === cur.holder);

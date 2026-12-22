@@ -31,6 +31,8 @@ export const RULES = {
   // mud costs 2 steps to enter, sinkholes can be walked over but never stopped on.
   hazards: { rock: 2, mud: 2, hole: 2, extraFromLevel: 3, extra4p: 1 },
   mudCost: 2,
+  bombReach: 1, // the bomb also blows back players this close (diagonals count); 0 turns that off
+  bombShove: 1, // how far they are blown
   // Weights for the tiles that are not the key or a chest.
   weights: { sand: 0.38, coin: 0.3, gem: 0.08, detector: 0.06, bomb: 0.06, boots: 0.04, grapple: 0.04, glove: 0.04 },
   // Critters and monsters (only with the "Monsters" switch on). Nothing here ever takes coins.
@@ -792,17 +794,56 @@ export const pushArg = (g) => (g.kind === 'player' ? g.player : { kind: g.kind, 
 // Where a player lands when shoved away from `from`: up to `gloveShove` squares in a straight
 // line (or diagonal), stopping short of boulders, the edge and other players. Sinkholes can be
 // flown over but never landed on.
-function pushLanding(s, pos, from) {
+function pushLanding(s, pos, from, far = RULES.gloveShove, keepOff = null) {
   const dx = Math.sign(pos.x - from.x), dy = Math.sign(pos.y - from.y);
   let x = pos.x, y = pos.y;
   const path = [];
-  for (let k = 0; k < RULES.gloveShove; k++) {
+  for (let k = 0; k < far; k++) {
     const nx = x + dx, ny = y + dy;
+    if (keepOff && keepOff.x === nx && keepOff.y === ny) break;
     if (!inBounds(s, nx, ny) || terrainAt(s, nx, ny) === 'rock' || occupant(s, nx, ny, -1) !== -1 || critterAt(s, nx, ny)) break;
     x = nx; y = ny; path.push({ x, y });
   }
   while (path.length && terrainAt(s, path[path.length - 1].x, path[path.length - 1].y) === 'hole') path.pop();
   return path.length ? path[path.length - 1] : { x: pos.x, y: pos.y };
+}
+
+// A free square next to `from` for a dropped key, the one nearest to whoever knocked it loose.
+// Needed when the holder is cornered: a key left under their own feet would go straight back.
+function popSpot(s, from, near) {
+  const spots = [];
+  for (let y = from.y - 1; y <= from.y + 1; y++) for (let x = from.x - 1; x <= from.x + 1; x++) {
+    if ((x === from.x && y === from.y) || !canStandOn(s, x, y) || terrainAt(s, x, y) === PLANT) continue;
+    if (occupant(s, x, y, -1) !== -1 || critterAt(s, x, y)) continue;
+    spots.push({ x, y });
+  }
+  spots.sort((a, b) => manhattan(a, near) - manhattan(b, near));
+  return spots[0] ?? null;
+}
+
+// The bomb also blows back every player right next to the bomber: they are dizzy (no walking on
+// their next turn) and an unprotected key holder drops the key, like after a glove push.
+function blastPlayers(s, me) {
+  const here = s.players[me].pos;
+  const hit = s.players
+    .map((p, i) => i)
+    .filter((i) => i !== me && s.players[i].pos && chebyshev(here, s.players[i].pos) <= RULES.bombReach)
+    .sort((a, b) => (b === s.holder) - (a === s.holder)); // the holder first, so nobody lands on the dropped key
+  let ns = s;
+  const events = [];
+  for (const i of hit) {
+    const from = { ...ns.players[i].pos };
+    let to = pushLanding(ns, from, here, RULES.bombShove, ns.looseKey);
+    const moved = to.x !== from.x || to.y !== from.y;
+    let dropped = false;
+    if (ns.holder === i && ns.protect === 0) {
+      const lands = moved ? from : popSpot(ns, from, here);
+      if (lands) { ns = { ...ns, holder: null, looseKey: lands, protect: 0 }; dropped = true; }
+    }
+    ns = { ...ns, players: setPlayer(ns, i, (p) => { p.pos = { ...to }; p.stunned = true; }) };
+    events.push({ type: 'blast', player: me, target: i, from, to: { ...to }, moved, dropped });
+  }
+  return { state: ns, events };
 }
 
 // Push a player with the glove. It ends your turn. They slide up to 2 squares away and cannot
@@ -839,7 +880,10 @@ export function push(s, target) {
   let ns = { ...fresh(s), idle: s.idle + 1 };
   ns.players = setPlayer(ns, me, (p) => { p.inv.glove -= 1; p.stats.powerups += 1; p.stats.pushes += 1; });
   ns.players = setPlayer(ns, target, (p) => { p.pos = { ...t.to }; p.stunned = true; });
-  if (drops) { ns.holder = null; ns.looseKey = from; ns.protect = 0; }
+  if (drops) {
+    const lands = moved ? from : popSpot(ns, from, s.players[me].pos);
+    if (lands) { ns.holder = null; ns.looseKey = lands; ns.protect = 0; }
+  }
   ns.events = [{ type: 'push', player: me, target, from, to: { ...t.to }, moved, dropped: drops }];
   return endTurn(ns, false);
 }
@@ -949,6 +993,9 @@ export function useItem(s, item) {
     ns = r.state;
     events.push(...r.events);
   }
+  const blast = blastPlayers(ns, me);
+  ns = blast.state;
+  events.push(...blast.events);
   ns.events = events;
   return maybeAutoEnd(ns);
 }

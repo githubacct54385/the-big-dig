@@ -46,7 +46,7 @@ export const PAGES = [
     id: 'detector', title: 'Detector and bomb', diagram: 'detector',
     rows: [
       { icon: 'detector', head: 'Metal Detector (D)', lines: ['Tells you how close the key or a', 'chest is to the square you stand on.', `HOT: ${HOT} squares or less.`, `WARM: ${WARM} or less. COLD: far.`] },
-      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your whole row! Coins, gems', 'and power-ups are yours. The key and', 'chests pop out, ready to dig. It also', 'smashes boulders.'] },
+      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your row: loot is yours,', 'chests pop out, boulders break.', 'Players next to you fly back dizzy', 'and a key holder drops the key!'] },
     ],
   },
   {
@@ -69,7 +69,7 @@ export const PAGES = [
     rows: [
       { icon: 'glove', head: 'Glove (F): PUSH!', lines: [`Next to a player? Shove them ${RULES.gloveShove} squares`, 'away. It ends your turn.'] },
       { icon: 'key', head: 'Key falls out!', lines: ['If the key holder is not safe, the', 'key drops where they stood. Walk', 'onto it to pick it up!'] },
-      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed player cannot walk on', 'their next turn. They can still dig.'] },
+      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed or bombed player cannot', 'walk next turn. They can still dig.'] },
       { badge: '=', head: 'Chests are shared', lines: ['The key holder can stand on a chest', 'even if a rival is on it.'] },
     ],
   },
@@ -125,7 +125,7 @@ export const PAGE_INDEX = Object.fromEntries(PAGES.map((p, i) => [p.id, i]));
 // The first time you dig up each power-up, a card explains it (and links to its help page).
 export const TIPS = {
   detector: { page: 'detector', lines: ['Press D on your turn.', 'It says HOT, WARM or COLD:', 'how close the key or a chest is', 'to the square you stand on.'] },
-  bomb: { page: 'detector', lines: ['Press B on your turn.', 'Your whole row goes boom!', 'Coins and gems are yours,', 'and boulders get smashed.'] },
+  bomb: { page: 'detector', lines: ['Press B. Your row goes boom!', 'Coins and gems are yours.', 'Players next to you fly back', 'and drop the key!'] },
   boots: { page: 'boots', lines: ['Press S to see the orange squares.', `Walk to one and you get ${RULES.bootsBonus} extra`, 'steps for that turn!'] },
   glove: { page: 'glove', lines: ['Press F next to a player.', `They slide ${RULES.gloveShove} squares and get dizzy.`, 'A key holder drops the key!', 'Walk onto the key to take it.'] },
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },

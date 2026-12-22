@@ -6,9 +6,9 @@ Each stage ships on its own, behind a bot playtest (fairness, no stuck games, no
 
 ## Where we are
 - **Stage 1** (key-chase fixes): shipped.
-- **Stage 2** (bomb blast): not built yet, waiting for the live playtest answer on whether it is wanted.
+- **Stage 2** (bomb blast): built. Players within 1 square of the bomber are blown back 1 square and are dizzy, and an unprotected holder drops the key. The "one clear job for every power-up" part has no separate change.
 - **Stages 3 to 6** (friendly critters, snapping plants, key thief, roaming monsters and guardian, sword and net): built together, behind two menu switches ("Friendly critters" and "Monsters"), and bot-tested (`docs/playtest-results.md`). Waiting for a live playtest. Differences from the table below:
-  - The bomb stuns critters and hits the guardian, but it does **not** stun players (that is stage 2).
+  - The bomb stuns critters in its row and hits the guardian; it reaches players only when they are right next to the bomber (stage 2).
   - The hook can snatch the key from the thief, but it does **not** pull monsters next to you (it would drag you into their arms); the glove knocks them back instead.
   - Safety nets the bots asked for: the thief only gets one try per level and gives up after 4 rounds, a guardian that nobody can beat gets bored after 8 rounds once its chest is found, and after 12 turns in a row with no dig the monsters nap (and do not block the way) until somebody digs.
 
