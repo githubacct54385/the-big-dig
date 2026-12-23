@@ -3,7 +3,7 @@
 // A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
 import {
   moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
-  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, pushArg, swing, throwNet, RULES,
+  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, pushArg, swing, shoot, throwNet, RULES,
 } from './logic.js';
 import { toolTargets, guardianActive } from './critters.js';
 
@@ -68,6 +68,10 @@ function randomTurn(s, rng) {
   if (inv('net') > 0 && rng.next() < 0.5) {
     const t = toolTargets(cur, 'net');
     if (t.length) { cur = throwNet(cur, rng.pick(t)); if (turnOver(cur, me)) return cur; }
+  }
+  if (inv('bow') > 0 && rng.next() < 0.5) {
+    const t = toolTargets(cur, 'bow');
+    if (t.length) return shoot(cur, rng.pick(t));
   }
   if (inv('sword') > 0 && rng.next() < 0.5) {
     const t = toolTargets(cur, 'sword');

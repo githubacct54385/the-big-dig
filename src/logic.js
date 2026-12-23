@@ -46,10 +46,11 @@ export const RULES = {
     plantBiteSpots: 1, // bite spots each plant marks per round (sometimes one more), next to it, shown on the board
     plantHits: 2, // the glove needs this many punches to pull a plant out (a bomb takes it at once)
     bigRest: 2, bigStun: 1, // the big beast on the finale levels: rests 2 rounds after a grab, shrugs a hit off after 1
+    bowReach: 3, // an arrow flies up to 3 squares in a straight line
     netSlow: 4, netReach: 2, // a net slows a critter for 4 rounds; thrown up to 2 squares
     napAfter: 12, // nobody dug for this many turns in a row: the thief gives up and the monsters nap until somebody digs
   },
-  monsterWeights: { sword: 0.03, net: 0.03 }, // extra tiles that come out of the sand share
+  monsterWeights: { sword: 0.03, net: 0.03, bow: 0.03, armor: 0.03 }, // extra tiles that come out of the sand share
   // Safety net: a level that goes this many turns is reported as stuck by the simulator.
   turnCap: 400,
 };
@@ -57,8 +58,8 @@ export const RULES = {
 export const STEAL_COSTS = [0, 2];
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
-export const ITEMS = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net'];
-const INV0 = () => ({ detector: 0, bomb: 0, boots: 0, grapple: 0, glove: 0, sword: 0, net: 0 });
+export const ITEMS = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor'];
+const INV0 = () => ({ detector: 0, bomb: 0, boots: 0, grapple: 0, glove: 0, sword: 0, net: 0, bow: 0, armor: 0 });
 
 export const idx = (s, x, y) => y * s.cols + x;
 export const inBounds = (s, x, y) => x >= 0 && y >= 0 && x < s.cols && y < s.rows;
@@ -127,7 +128,7 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards 
   const rng = makeRng(mixSeed(seed, levelIndex + 1, 0x1e7e1));
   const { cols, rows } = boardSize(playerCount);
   const weights = crit
-    ? { ...RULES.weights, sand: RULES.weights.sand - RULES.monsterWeights.sword - RULES.monsterWeights.net, ...RULES.monsterWeights }
+    ? { ...RULES.weights, sand: RULES.weights.sand - Object.values(RULES.monsterWeights).reduce((a, b) => a + b, 0), ...RULES.monsterWeights }
     : RULES.weights;
   const n = cols * rows;
   const starts = new Set(startPositions(cols, rows, playerCount).map((p) => p.y * cols + p.x));
@@ -562,6 +563,7 @@ function maybeAutoEnd(s) {
   if (me.inv.grapple > 0 || me.inv.bomb > 0) return s; // the player may still want these
   if (me.inv.sword > 0 && toolTargets(s, 'sword').length) return s;
   if (me.inv.net > 0 && toolTargets(s, 'net').length) return s;
+  if (me.inv.bow > 0 && toolTargets(s, 'bow').length) return s;
   return endTurn({ ...s, idle: s.idle + 1, events: [...s.events, { type: 'pass', player: s.active, auto: true }] }, false);
 }
 
@@ -614,9 +616,14 @@ export function moveTo(s, x, y, opts = {}) {
   if (terr === PLANT) {
     // SNAP! The plant holds you for the rest of the turn, and you are still shaking it off next turn (no walking,
     // you can still dig). Nothing is ever lost.
-    ns.steps = 0;
-    ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; p.stunned = true; });
-    ns.events.push({ type: 'snap', player: s.active, x, y });
+    if (s.players[s.active].inv.armor > 0) {
+      ns.players = setPlayer(ns, s.active, (p) => { p.inv.armor -= 1; });
+      ns.events.push({ type: 'armorBreak', player: s.active });
+    } else {
+      ns.steps = 0;
+      ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; p.stunned = true; });
+      ns.events.push({ type: 'snap', player: s.active, x, y });
+    }
   }
   return maybeAutoEnd(pickUpKey(ns));
 }
@@ -896,7 +903,7 @@ export function push(s, target) {
   const drops = s.holder === target && s.protect === 0;
   let ns = { ...fresh(s), idle: s.idle + 1 };
   ns.players = setPlayer(ns, me, (p) => { p.inv.glove -= 1; p.stats.powerups += 1; p.stats.pushes += 1; });
-  ns.players = setPlayer(ns, target, (p) => { p.pos = { ...t.to }; p.stunned = true; });
+  ns.players = setPlayer(ns, target, (p) => { p.pos = { ...t.to }; if (p.inv.armor > 0) { p.inv.armor -= 1; ns.events = [...(ns.events || []), { type: 'armorBreak', player: target }]; } else p.stunned = true; });
   if (drops) {
     const lands = moved ? from : popSpot(ns, from, s.players[me].pos);
     if (lands) { ns.holder = null; ns.looseKey = lands; ns.protect = 0; }
@@ -918,6 +925,32 @@ export function swing(s, target) {
   if (r.fail) return blocked(s, r.fail);
   const ns = { ...r.state, events: [{ type: 'swing', player: me, target: t.kind, x: t.x, y: t.y }, r.event], lastBlocked: null, idle: s.idle + 1 };
   ns.players = setPlayer(ns, me, (p) => { p.inv.sword -= 1; p.stats.powerups += 1; p.stats.swings += 1; });
+  return endTurn(ns, false);
+}
+
+// Bow: one arrow at a thief, a monster or a snapping plant up to 3 squares away in a straight line. Ends your turn.
+// A monster or the thief is scared off (the thief drops the key); a plant is pulled out at once.
+export function shoot(s, target) {
+  if (s.phase !== 'playing') return s;
+  const me = s.active;
+  if (s.players[me].inv.bow < 1) return blocked(s, 'no-item');
+  const list = toolTargets(s, 'bow');
+  const t = target ? list.find((g) => g.kind === target.kind && g.x === target.x && g.y === target.y) : list[0];
+  if (!t) return blocked(s, 'nothing-to-shoot');
+  let ns;
+  let ev;
+  if (t.kind === 'plant') {
+    const terrain = s.terrain.slice();
+    terrain[idx(s, t.x, t.y)] = null;
+    ns = { ...s, terrain };
+    ev = { type: 'plantGone', player: me, x: t.x, y: t.y, how: 'bow' };
+  } else {
+    const r = hitCritter(s, t, 'bow', s.players[me].pos);
+    if (r.fail) return blocked(s, r.fail);
+    ns = r.state; ev = r.event;
+  }
+  ns = { ...ns, events: [{ type: 'shoot', player: me, target: t.kind, x: t.x, y: t.y, from: { ...s.players[me].pos } }, ev], lastBlocked: null, idle: s.idle + 1 };
+  ns.players = setPlayer(ns, me, (p) => { p.inv.bow -= 1; p.stats.powerups += 1; p.stats.swings += 1; });
   return endTurn(ns, false);
 }
 
@@ -959,7 +992,7 @@ export function nearestTreasureDistance(s, x, y) {
 export function useItem(s, item) {
   if (s.phase !== 'playing') return s;
   const me = s.active;
-  if (!ITEMS.includes(item) || ['grapple', 'glove', 'sword', 'net'].includes(item) || s.players[me].inv[item] < 1) return blocked(s, 'no-item');
+  if (!ITEMS.includes(item) || ['grapple', 'glove', 'sword', 'net', 'bow', 'armor'].includes(item) || s.players[me].inv[item] < 1) return blocked(s, 'no-item');
   if (item === 'boots' && s.boosted) return blocked(s, 'boots-active');
   const here = s.players[me].pos;
   let ns = { ...fresh(s) };

@@ -22,7 +22,7 @@ export const PAGES = [
       { icon: 'coin', head: 'Coin', lines: [`Worth ${RULES.coinValue} point.`] },
       { icon: 'gem', head: 'Gem', lines: [`Worth ${RULES.gemValue} points!`] },
       { icon: 'sand', head: 'Sand', lines: ['Just sand. Try again next turn!'] },
-      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove,', 'sword, net. Keep them and use them', 'when you want to.'] },
+      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove,', 'sword, net, bow, armor. Keep them', 'and use them when you want to.'] },
     ],
   },
   {
@@ -74,12 +74,12 @@ export const PAGES = [
     ],
   },
   {
-    id: 'swordnet', title: 'Sword and net (monsters on)', diagram: 'swordnet',
+    id: 'swordnet', title: 'Sword, net, bow, armor (monsters on)', diagram: 'swordnet',
     rows: [
       { icon: 'sword', head: 'Sword (W): one swing', lines: ['Hit a thief, monster or guardian next', `to you. Ends your turn. Dizzy ${C.monsterStun} rounds.`] },
       { icon: 'net', head: 'Net (E): SLOW!', lines: [`Throw it up to ${C.netReach} squares away. It moves`, `every other round for ${C.netSlow} rounds. Free!`] },
-      { icon: 'bomb', head: 'Bomb', lines: ['Stuns every critter in your row, hits', 'the guardian and pops plants.'] },
-      { icon: 'glove', head: 'Glove', lines: ['Knocks a monster or the thief back,', 'or punch a plant twice to pull it out.'] },
+      { icon: 'bow', head: 'Bow (A): an arrow', lines: [`Shoots a critter or plant up to ${C.bowReach}`, 'squares away in a straight line.'] },
+      { icon: 'armor', head: 'Armor: one free hit', lines: ['It blocks the next grab, bite or snap,', 'then it breaks. Nothing to press.'] },
     ],
   },
   {
@@ -131,6 +131,8 @@ export const TIPS = {
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },
   sword: { page: 'swordnet', lines: ['Press W next to a monster, the', 'key thief or a sleeping guardian.', 'Monsters get scared and dizzy.', `A guardian needs ${C.guardianHits} hits!`] },
   net: { page: 'swordnet', lines: ['Press E when a thief or monster', `is ${C.netReach} squares away or closer.`, 'It slows right down for a while.'] },
+  bow: { page: 'swordnet', lines: ['Press A to shoot a critter or plant', `up to ${C.bowReach} squares away, in a line.`, 'Monsters get scared. Ends your turn.'] },
+  armor: { page: 'swordnet', lines: ['Keep it! It blocks the next grab,', 'bite or snap, then it breaks.', 'Nothing to press.'] },
   plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! Your turn is', 'over and you cannot walk next turn.', 'Walk around it, bomb it, or', 'punch it twice with the glove (F).'] },
   thief: { page: 'thief', icon: 'thief', title: 'The key thief is here!', lines: ['It wants the key! The red arrow', 'shows where it goes next.', 'If it grabs it, stand next to it', 'and press T to take it back.'] },
   monster: { page: 'monsters', icon: 'grub', title: 'A monster is roaming!', lines: ['It moves after all the players.', 'The purple arrow shows its step.', 'A grab costs you a turn of walking,', 'a swipe costs one power-up.'] },

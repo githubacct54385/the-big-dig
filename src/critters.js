@@ -213,6 +213,11 @@ function plantBites(s, ev) {
     if (terrainAt(cur, b.plant.x, b.plant.y) !== 'plant') continue;
     const victim = cur.players.findIndex((p) => p.pos && p.pos.x === b.x && p.pos.y === b.y);
     if (victim < 0) continue;
+    if (cur.players[victim].inv.armor > 0) {
+      cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.inv.armor -= 1; }) };
+      ev.push({ type: 'armorBreak', player: victim });
+      continue;
+    }
     cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
     ev.push({ type: 'plantBite', player: victim, x: b.x, y: b.y, plant: b.plant });
   }
@@ -366,6 +371,11 @@ function monstersRound(s, ev) {
 // A monster reaches a player: a grub holds them (they cannot walk next turn); a swiper takes one power-up
 // if they have one. Never coins, never the key. The monster then rests for 2 rounds.
 function monsterHit(s, m, victim, rng, ev, i) {
+  if (s.players[victim].inv.armor > 0) {
+    ev.push({ type: 'armorBreak', player: victim });
+    m.stun = RULES.critters.monsterRest; m.plan = null;
+    return { ...s, players: setPlayer(s, victim, (p) => { p.inv.armor -= 1; }) };
+  }
   m.stun = BIG[m.kind] ? RULES.critters.bigRest : RULES.critters.monsterRest; m.plan = null;
   if (m.kind === 'worm') {
     ev.push({ type: 'monsterTangle', monster: i, player: victim, x: m.x, y: m.y, kind: 'worm' });
@@ -415,10 +425,30 @@ function knockBack(s, pos, from, n) {
 }
 export { knockBack };
 
+// The first critter or plant in each straight line (8 directions) within bowReach. Rocks and other plants block the line.
+function bowTargets(s, me) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    for (let n = 1; n <= RULES.critters.bowReach; n++) {
+      const x = me.x + dx * n, y = me.y + dy * n;
+      if (!inBounds(s, x, y)) break;
+      if (thiefAt(s, x, y)) { out.push({ kind: 'thief', x, y }); break; }
+      const mi = s.monsters.findIndex((m) => m.x === x && m.y === y);
+      if (mi >= 0) { out.push({ kind: 'monster', i: mi, x, y }); break; }
+      const tr = terrainAt(s, x, y);
+      if (tr === 'plant') { out.push({ kind: 'plant', x, y }); break; }
+      if (tr === 'rock') break;
+    }
+  }
+  return out;
+}
+
 // Things a player could hit or net from where they stand.
 export function toolTargets(s, item, who = s.active) {
   const me = s.players[who].pos;
   if (!me || !s.cfg.critters) return [];
+  if (item === 'bow') return bowTargets(s, me);
   const reach = item === 'net' ? RULES.critters.netReach : 1;
   const out = [];
   if (s.thief && chebyshev(me, s.thief) <= reach) out.push({ kind: 'thief', x: s.thief.x, y: s.thief.y });
@@ -439,7 +469,7 @@ export function hitCritter(s, target, how, from) {
   }
   if (target.kind === 'thief') {
     if (!s.thief) return { fail: 'no-target' };
-    const lands = how === 'bomb' ? { x: s.thief.x, y: s.thief.y } : knockBack(s, s.thief, from, RULES.gloveShove);
+    const lands = how === 'bomb' || how === 'bow' ? { x: s.thief.x, y: s.thief.y } : knockBack(s, s.thief, from, RULES.gloveShove);
     const dropped = s.thief.carrying;
     let ns = dropThiefKey(s);
     ns = { ...ns, thief: { ...ns.thief, x: lands.x, y: lands.y }, looseKey: dropped ? { x: s.thief.x, y: s.thief.y } : ns.looseKey };
@@ -448,7 +478,7 @@ export function hitCritter(s, target, how, from) {
   if (target.kind === 'monster') {
     const m = s.monsters[target.i];
     if (!m) return { fail: 'no-target' };
-    const lands = how === 'bomb' ? { x: m.x, y: m.y } : knockBack(s, m, from, RULES.gloveShove);
+    const lands = how === 'bomb' || how === 'bow' ? { x: m.x, y: m.y } : knockBack(s, m, from, RULES.gloveShove);
     const monsters = s.monsters.map((q, i) => (i === target.i ? { ...q, x: lands.x, y: lands.y, stun: BIG[q.kind] ? RULES.critters.bigStun : RULES.critters.monsterStun, plan: null } : q));
     return { state: { ...s, monsters }, event: { type: 'monsterHit', monster: target.i, x: lands.x, y: lands.y, how } };
   }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, advance, generateLevel, moveTo, dig, steal, pass, push, pushArg, gloveTargets, swing, throwNet, useItem, grapple,
+  createGame, advance, generateLevel, moveTo, dig, steal, pass, push, pushArg, gloveTargets, swing, shoot, throwNet, useItem, grapple,
   reachable, routes, canDigHere, canStealFrom, RULES, ITEMS, boardSize, startPositions, turnDistance, canStandOn,
 } from '../src/logic.js';
 import {
@@ -384,4 +384,22 @@ test('worms tangle (1 step next walk) and butterflies blow you away; never coins
     if (kind === 'worm') assert.equal(s.players[0].tangled, true);
     else assert.notDeepEqual(s.players[0].pos, { x: 2, y: 2 });
   }
+});
+
+test('the bow hits the first critter or plant in a straight line within 3 squares, and armor takes one hit', () => {
+  let s = give(place(withTerrain(board(), 4, 2, 'plant'), 0, 1, 2), 0, { bow: 1 });
+  const t = toolTargets(s, 'bow');
+  assert.ok(t.some((g) => g.kind === 'plant'), 'plant 3 squares away');
+  const far = place(withTerrain(board(), 5, 2, 'plant'), 0, 1, 2);
+  assert.equal(toolTargets(give(far, 0, { bow: 1 }), 'bow').length, 0, '4 squares is too far');
+  const shot = shoot(s, t.find((g) => g.kind === 'plant'));
+  assert.equal(shot.terrain[2 * 7 + 4], null);
+  assert.equal(shot.players[0].inv.bow, 0);
+  const m = { kind: 'grub', x: 3, y: 2, plan: { x: 2, y: 2 }, stun: 0, slow: 0 };
+  let a = { ...give(board(), 0, { armor: 1 }), monsters: [m], thiefLevel: false, thief: null };
+  a = { ...a, players: a.players.map((p, i) => (i === 0 ? { ...p, pos: { x: 2, y: 2 } } : p)) };
+  a = critterRound(a);
+  assert.equal(a.players[0].inv.armor, 0);
+  assert.equal(a.players[0].stunned, false);
+  assert.ok(a.events.some((e) => e.type === 'armorBreak'));
 });

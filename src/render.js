@@ -26,8 +26,13 @@ export const BTN = {
   skip: { x: 1116, y: 653, w: 136, h: 52, label: 'SKIP', sub: 'P' },
 };
 // The five power-up slots on a player card (clickable on the active player's card).
-// With monsters on there are seven slots (the sword and the net), so they get narrower.
-export const itemRect = (i, j, n = 5) => { const w = n > 5 ? 40 : 56, gap = n > 5 ? 2 : 2; return { x: 24 + j * (w + gap), y: 12 + i * 154 + 96, w, h: 46 }; };
+// With monsters on there are nine slots (sword, net, bow, armor too), so they wrap onto a second row.
+export const itemRect = (i, j, n = 5) => {
+  if (n <= 5) return { x: 24 + j * 58, y: 12 + i * 154 + 96, w: 56, h: 46 };
+  // More than five slots wrap onto a second row (five to a row), so nothing is squeezed or cut off.
+  const col = j % 5, row = Math.floor(j / 5);
+  return { x: 24 + col * 58, y: 12 + i * 154 + 92 + row * 30, w: 56, h: 28 };
+};
 export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 function drawButton(ctx, b, ui, { fill = '#ffd23f', ink = '#111', size = 24, sub = null, disabled = false, pulse = false } = {}) {
@@ -185,6 +190,23 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       ctx.beginPath(); ctx.arc(-r * 0.6, -r * 0.35, r * 0.25, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.arc(r * 0.6, -r * 0.35, r * 0.25, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       ctx.fillStyle = '#c99a00'; ctx.fillRect(-r * 0.1, r * 0.2, r * 0.2, r * 0.35); ctx.fillRect(-r * 0.4, r * 0.55, r * 0.8, r * 0.2); ctx.strokeRect(-r * 0.4, r * 0.55, r * 0.8, r * 0.2);
       break;
+    case 'bow': {
+      ctx.lineWidth = Math.max(3, r * 0.14); ctx.strokeStyle = '#8b5a2b';
+      ctx.beginPath(); ctx.arc(-r * 0.2, 0, r * 0.85, -1.15, 1.15); ctx.stroke();
+      ctx.lineWidth = Math.max(1.5, r * 0.06); ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(-r * 0.2 + Math.cos(-1.15) * r * 0.85, Math.sin(-1.15) * r * 0.85); ctx.lineTo(-r * 0.2 + Math.cos(1.15) * r * 0.85, Math.sin(1.15) * r * 0.85); ctx.stroke();
+      ctx.lineWidth = Math.max(2, r * 0.09); ctx.strokeStyle = '#1a1a1a';
+      ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(r * 0.9, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 1.05, 0); ctx.lineTo(r * 0.7, -r * 0.2); ctx.lineTo(r * 0.7, r * 0.2); ctx.closePath(); ctx.fillStyle = '#d6dde6'; ctx.fill(); ctx.stroke();
+      break;
+    }
+    case 'armor': { // a little steel chest plate
+      ctx.beginPath(); ctx.moveTo(-r * 0.7, -r * 0.6); ctx.lineTo(-r * 0.3, -r * 0.8); ctx.lineTo(r * 0.3, -r * 0.8); ctx.lineTo(r * 0.7, -r * 0.6); ctx.lineTo(r * 0.55, r * 0.15); ctx.quadraticCurveTo(r * 0.45, r * 0.8, 0, r * 0.95); ctx.quadraticCurveTo(-r * 0.45, r * 0.8, -r * 0.55, r * 0.15); ctx.closePath();
+      ctx.fillStyle = '#9fb6d6'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.75); ctx.lineTo(0, r * 0.85); ctx.moveTo(-r * 0.45, -r * 0.15); ctx.lineTo(r * 0.45, -r * 0.15); ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.strokeStyle = '#1a1a1a';
+      ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.14, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+      break;
+    }
     case 'sword':
       ctx.rotate(-0.7);
       ctx.beginPath(); ctx.moveTo(0, -r * 1.0); ctx.lineTo(r * 0.16, -r * 0.7); ctx.lineTo(r * 0.16, r * 0.3); ctx.lineTo(-r * 0.16, r * 0.3); ctx.lineTo(-r * 0.16, -r * 0.7); ctx.closePath();
@@ -430,7 +452,7 @@ function drawTile(ctx, s, x, y, ui) {
     ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
     ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
-    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
+    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
   } else {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
@@ -682,7 +704,7 @@ function drawCritters(ctx, s, ui) {
     tag(r, th.stun > 0 ? 'zZ DIZZY' : th.carrying ? 'GOT THE KEY!' : th.slow > 0 ? 'NETTED' : 'KEY THIEF', '#ff9a8a');
   }
   // While aiming the sword, ring everything it can hit.
-  if (ui.aim === 'sword' || ui.aim === 'net') {
+  if (ui.aim === 'sword' || ui.aim === 'net' || ui.aim === 'bow') {
     for (const g of toolTargets(s, ui.aim)) {
       const r = tileRect(s, g.x, g.y);
       rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.3)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
@@ -865,9 +887,20 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
     ctx.lineWidth = usable ? 3 : 2; ctx.strokeStyle = usable ? '#ffe14a' : 'rgba(255,255,255,0.35)'; ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = own ? 1 : 0.35;
-    drawIcon(ctx, kind, sr.x + (slim ? 14 : 18), sr.y + 17, slim ? 22 : 26);
-    text(ctx, `x${p.inv[kind]}`, sr.x + (slim ? 27 : 36), sr.y + 17, { size: slim ? 14 : 17, color: '#fff' });
-    text(ctx, kind === 'boots' && active && ui.boots ? (slim ? 'ON' : 'Boots ON') : ITEM_INFO[kind].label, sr.x + (slim ? 3 : 5), sr.y + 36, { size: slim ? 8 : 10, weight: 700, color: '#fff' });
+    if (slim) {
+      drawIcon(ctx, kind, sr.x + 14, sr.y + 14, 20);
+      text(ctx, `x${p.inv[kind]}`, sr.x + 27, sr.y + 14, { size: 14, color: '#fff' });
+      const key = kind === 'boots' && active && ui.boots ? 'ON' : ITEM_INFO[kind].key.toUpperCase();
+      if (key) {
+        rr(ctx, sr.x + sr.w - (key.length > 1 ? 24 : 18), sr.y + 6, key.length > 1 ? 21 : 15, 16, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
+        text(ctx, key, sr.x + sr.w - (key.length > 1 ? 13.5 : 10.5), sr.y + 14, { size: key.length > 1 ? 10 : 11, weight: 900, color: '#111', align: 'center' });
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
+    drawIcon(ctx, kind, sr.x + 18, sr.y + 17, 26);
+    text(ctx, `x${p.inv[kind]}`, sr.x + 36, sr.y + 17, { size: 17, color: '#fff' });
+    text(ctx, kind === 'boots' && active && ui.boots ? 'Boots ON' : ITEM_INFO[kind].label, sr.x + 5, sr.y + 36, { size: 10, weight: 700, color: '#fff' });
     // Key chip: the letter to press.
     rr(ctx, sr.x + sr.w - 21, sr.y + sr.h - 19, 16, 15, 4); ctx.fillStyle = own ? '#fff' : '#889'; ctx.fill();
     text(ctx, ITEM_INFO[kind].key.toUpperCase(), sr.x + sr.w - 13, sr.y + sr.h - 11, { size: 11, weight: 900, color: '#111', align: 'center' });
@@ -918,19 +951,32 @@ function drawStatus(ctx, s, ui) {
   }
 }
 
+// When the turn passes to somebody else (after a dig, a steal, a push, a skip...) the whole screen says so:
+// a colour glow round the edge, and a big banner over the board naming who is done and who is up.
 function drawBanner(ctx, s, ui) {
   if (!ui.banner || ui.t > ui.banner.until || s.phase !== 'playing') return;
   const left = ui.banner.until - ui.t;
-  const slide = Math.min(1, (2 - left) * 6, left * 6);
+  const total = ui.banner.until - (ui.banner.t0 ?? ui.banner.until - 2.6);
+  const slide = Math.min(1, (total - left) * 6, left * 6);
   const p = s.players[ui.banner.player];
-  const w = 440, h = 54;
-  const x = 346, y = 60 - (1 - slide) * 80;
+  const color = PLAYER_COLORS[ui.banner.player];
+  const prev = ui.banner.prev !== undefined && ui.banner.prev !== ui.banner.player ? s.players[ui.banner.prev] : null;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, slide)) * 0.9;
+  ctx.lineWidth = 18; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 30;
+  ctx.strokeRect(9, 9, W - 18, H - 18);
+  ctx.restore();
+  const w = 560, h = prev ? 112 : 84;
+  const x = 340 + (W - 340 - w) / 2, y = 250 - (1 - slide) * 60;
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, slide));
-  rr(ctx, x, y, w, h, 27); ctx.fillStyle = PLAYER_COLORS[ui.banner.player]; ctx.fill();
-  ctx.lineWidth = 4; ctx.strokeStyle = '#111'; ctx.stroke();
-  drawAvatar(ctx, p.avatar, x + 34, y + h / 2, 22);
-  text(ctx, fit(ctx, `${p.name}'s turn!`, w - 90, 30, 800), x + 70, y + h / 2 + 1, { size: 30, weight: 800, color: '#111' });
+  rr(ctx, x, y + 6, w, h, 30); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  rr(ctx, x, y, w, h, 30); ctx.fillStyle = color; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = '#111'; ctx.stroke();
+  const cy = prev ? y + 70 : y + h / 2;
+  drawAvatar(ctx, p.avatar, x + 52, cy, 32);
+  if (prev) text(ctx, fit(ctx, `${prev.name}'s turn is over`, w - 40, 18, 700), x + w / 2, y + 22, { size: 18, weight: 700, color: '#111', align: 'center' });
+  text(ctx, fit(ctx, `NOW: ${p.name}'s turn!`, w - 120, 36, 900), x + 100, cy + 1, { size: 36, weight: 900, color: '#111' });
   ctx.restore();
 }
 
@@ -1019,9 +1065,16 @@ function drawActionBar(ctx, s, ui) {
   const x = 340, y = 648, w = W - x - 20, h = 62;
   rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(15,15,25,0.9)'; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; ctx.stroke();
+  const ap = s.players[s.active];
+  if (s.phase === 'playing' && ap) { // always say whose turn it is
+    rr(ctx, x + 12, y - 26, 250, 30, 10); ctx.fillStyle = PLAYER_COLORS[s.active]; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
+    drawAvatar(ctx, ap.avatar, x + 32, y - 11, 11);
+    text(ctx, fit(ctx, `${ap.name}'s turn`, 205, 18, 800), x + 50, y - 10, { size: 18, weight: 800, color: '#111' });
+  }
   const aim = ui.aim === 'grapple';
   const pr = ui.aim === 'glove' ? { title: 'Who or what do you punch?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : ui.aim === 'sword' ? { title: 'Where do you swing?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
+    : ui.aim === 'bow' ? { title: 'Where do you shoot?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : ui.aim === 'net' ? { title: 'Where do you throw the net?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
   text(ctx, fit(ctx, pr.title, 380, 22, 800), x + 16, y + 21, { size: 22, weight: 800, color: '#ffe14a' });
