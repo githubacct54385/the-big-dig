@@ -46,7 +46,7 @@ export const PAGES = [
     id: 'detector', title: 'Detector and bomb', diagram: 'detector',
     rows: [
       { icon: 'detector', head: 'Metal Detector (D)', lines: ['Tells you how close the key or a', 'chest is to the square you stand on.', `HOT: ${HOT} squares or less.`, `WARM: ${WARM} or less. COLD: far.`] },
-      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your row: loot is yours,', 'chests pop out, boulders break.', 'Players next to you fly back dizzy', 'and a key holder drops the key!'] },
+      { icon: 'bomb', head: 'Bomb (B)', lines: ['Blows up your row: loot is yours,', 'chests pop out, boulders break.', 'Neighbours fly back dizzy, and a', 'key holder drops it, even if safe!'] },
     ],
   },
   {
@@ -125,7 +125,7 @@ export const PAGE_INDEX = Object.fromEntries(PAGES.map((p, i) => [p.id, i]));
 // The first time you dig up each power-up, a card explains it (and links to its help page).
 export const TIPS = {
   detector: { page: 'detector', lines: ['Press D on your turn.', 'It says HOT, WARM or COLD:', 'how close the key or a chest is', 'to the square you stand on.'] },
-  bomb: { page: 'detector', lines: ['Press B. Your row goes boom!', 'Coins and gems are yours.', 'Players next to you fly back', 'and drop the key!'] },
+  bomb: { page: 'detector', lines: ['Press B. Your row goes boom!', 'Coins and gems are yours.', 'Neighbours fly back and drop the', 'key, even a protected one!'] },
   boots: { page: 'boots', lines: ['Press S to see the orange squares.', `Walk to one and you get ${RULES.bootsBonus} extra`, 'steps for that turn!'] },
   glove: { page: 'glove', lines: ['Press F next to a player.', `They slide ${RULES.gloveShove} squares and get dizzy.`, 'A key holder drops the key!', 'Walk onto the key to take it.'] },
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },

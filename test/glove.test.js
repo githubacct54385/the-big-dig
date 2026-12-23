@@ -112,10 +112,24 @@ test('the glove frees the key from a cornered holder too', () => {
   assert.notDeepEqual(s.looseKey, { x: 6, y: 4 });
 });
 
-test('a protected holder keeps the key, and players farther off are not touched', () => {
-  const safe = useItem(bombSetup([2, 2], [3, 2], { protect: 2 }), 'bomb');
-  assert.equal(safe.holder, 1);
-  assert.equal(safe.players[1].stunned, true);
+test('a bomb knocks the key loose even from a protected holder, who is then unprotected', () => {
+  const s = useItem(bombSetup([2, 2], [3, 2], { protect: 2 }), 'bomb');
+  assert.equal(s.holder, null);
+  assert.ok(s.looseKey);
+  assert.equal(s.protect, 0);
+  assert.equal(s.players[1].stunned, true);
+});
+
+test('with bombBreaksProtection off, a protected holder keeps the key', () => {
+  RULES.bombBreaksProtection = false;
+  try {
+    const safe = useItem(bombSetup([2, 2], [3, 2], { protect: 2 }), 'bomb');
+    assert.equal(safe.holder, 1);
+    assert.equal(safe.players[1].stunned, true);
+  } finally { RULES.bombBreaksProtection = true; }
+});
+
+test('players farther off are not touched', () => {
   const far = useItem(bombSetup([1, 2], [3, 2]), 'bomb');
   assert.deepEqual(far.players[1].pos, { x: 3, y: 2 });
   assert.equal(far.players[1].stunned, false);
