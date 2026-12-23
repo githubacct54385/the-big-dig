@@ -98,7 +98,7 @@ function randomTurn(s, rng) {
     if (chest.length) {
       const here = cur.players[me].pos;
       if (chest[0].x === here.x && chest[0].y === here.y && canDigHere(cur)) return dig(cur);
-      if (rng.next() < 0.4) return approach(cur, chest[0]);
+      if (rng.next() < 0.6) return approach(cur, chest[0]);
     }
   }
   if (cur.looseKey && cur.holder === null && rng.next() < 0.5) return approach(cur, cur.looseKey);
