@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, advance, generateLevel, moveTo, dig, steal, pass, push, pushArg, gloveTargets, swing, throwNet, useItem, grapple,
+  createGame, advance, generateLevel, moveTo, dig, steal, pass, push, pushArg, gloveTargets, swing, shoot, throwNet, useItem, grapple,
   reachable, routes, canDigHere, canStealFrom, RULES, ITEMS, boardSize, startPositions, turnDistance, canStandOn,
 } from '../src/logic.js';
 import {
@@ -38,17 +38,37 @@ test('with the switch off the game has no critters at all (and the same maps as 
   assert.ok(itemOrder(board()).includes('net'));
 });
 
-test('levels get their critters by depth: plants in the middle, monsters and guardians at the bottom', () => {
-  assert.deepEqual(levelFeatures(0, 10, 2), { plants: 0, thief: false, monsters: 0, guardian: false });
+test('levels get their critters early: a thief, a plant and a monster from the very first level', () => {
+  assert.deepEqual(levelFeatures(0, 10, 2), { plants: 1, thief: true, monsters: 1, guardian: false });
   assert.equal(levelFeatures(1, 10, 2).thief, true);
-  assert.equal(levelFeatures(2, 10, 2).plants, 1);
-  assert.equal(levelFeatures(5, 10, 2).plants, 2);
-  assert.equal(levelFeatures(6, 10, 2).monsters, 1);
-  assert.equal(levelFeatures(9, 10, 2).monsters, 2);
-  assert.equal(levelFeatures(9, 10, 4).monsters, 3);
-  assert.equal(levelFeatures(7, 10, 2).guardian, false);
-  assert.equal(levelFeatures(8, 10, 2).guardian, true);
-  assert.equal(levelFeatures(2, 4, 2).monsters, 1, 'a short game still reaches the monsters');
+  assert.equal(levelFeatures(2, 10, 2).monsters, 2);
+  assert.equal(levelFeatures(2, 10, 4).monsters, 3);
+  assert.equal(levelFeatures(4, 10, 2).plants, 2);
+  assert.equal(levelFeatures(1, 10, 2).guardian, false);
+  assert.equal(levelFeatures(2, 10, 2).guardian, true);
+  assert.equal(levelFeatures(0, 4, 2).monsters, 1, 'a short game has them too');
+});
+
+test('the finale levels add one big roaming monster: a dragon, or a beast on the Impossible Level', () => {
+  for (const [biome, kind] of [['dragon', 'dragon'], ['impossible', 'beast']]) {
+    for (const players of [2, 3, 4]) for (let seed = 0; seed < 30; seed++) {
+      const lv = generateLevel(seed, 9, biome, players, true, { levels: 10 });
+      assert.equal(lv.monsters.filter((m) => m.kind === kind).length, 1, `${biome} seed ${seed}`);
+    }
+  }
+  assert.equal(generateLevel(1, 9, 'stone', 2, true, { levels: 10 }).monsters.some((m) => m.kind === 'dragon' || m.kind === 'beast'), false);
+});
+
+test('a big monster grabs and swipes: you lose a power-up and your next walk, never coins or the key', () => {
+  const base = board();
+  const m = { kind: 'dragon', x: 3, y: 2, plan: { x: 2, y: 2 }, stun: 0, slow: 0 };
+  let s = { ...base, monsters: [m], thiefLevel: false, thief: null, players: base.players.map((p, i) => (i === 0 ? { ...p, pos: { x: 2, y: 2 }, inv: { ...p.inv, bomb: 1 } } : p)) };
+  const coins = s.players[0].coins;
+  s = critterRound(s);
+  assert.equal(s.players[0].inv.bomb, 0);
+  assert.equal(s.players[0].stunned, true);
+  assert.equal(s.players[0].coins, coins);
+  assert.equal(s.monsters[0].stun, RULES.critters.bigRest);
 });
 
 test('level audit: plants never wall anybody off or sit on a pad, the key or a chest; a guardian level hides its swords', () => {
@@ -98,9 +118,14 @@ test('a bomb in its row and the glove next to it both clear a snapping plant', (
   const g = give(place(withTerrain(board(), 4, 2, 'plant'), 0, 3, 2), 0, { glove: 1 });
   const t = gloveTargets(g).find((x) => x.kind === 'plant');
   assert.deepEqual([t.x, t.y], [4, 2]);
-  const done = push(g, pushArg(t));
-  assert.equal(done.terrain[2 * 7 + 4], null);
-  assert.equal(done.active, 1, 'the glove ends your turn');
+  const first = push(g, pushArg(t));
+  assert.equal(first.terrain[2 * 7 + 4], 'plant', 'one punch only shakes it');
+  assert.ok(first.events.some((e) => e.type === 'plantHit' && e.left === 1));
+  assert.equal(first.active, 1, 'the glove ends your turn');
+  const again = give({ ...first, active: 0 }, 0, { glove: 1 });
+  const done = push(again, pushArg(t));
+  assert.equal(done.terrain[2 * 7 + 4], null, 'the second punch pulls it out');
+  assert.ok(done.events.some((e) => e.type === 'plantGone'));
   assert.equal(done.players[0].inv.glove, 0);
 });
 
@@ -334,4 +359,47 @@ test('friendly critters are decoration: same seed, same critters, and they stay 
   const s = createGame({ seed: 1, players: P(2), levels: 4, stealCost: 0, friendly: true });
   assert.equal(s.cfg.friendly, true);
   assert.deepEqual(createGame({ seed: 1, players: P(2), levels: 4, stealCost: 0 }).tiles, s.tiles, 'the switch changes no rule or map');
+});
+
+test('plants mark bite spots next to them each round and bite whoever stays on one', () => {
+  const base = withTerrain(board(), 4, 2, 'plant');
+  let s = planMonsters(place(base, 0, 3, 2));
+  assert.ok(s.biteSpots.length >= 1 && s.biteSpots.length <= 2);
+  for (const b of s.biteSpots) assert.equal(Math.abs(b.x - 4) + Math.abs(b.y - 2), 1, 'only up, down, left, right of the plant');
+  const spot = s.biteSpots[0];
+  s = place(s, 0, spot.x, spot.y);
+  s = critterRound(s);
+  assert.equal(s.players[0].stunned, true);
+  assert.ok(s.events.some((e) => e.type === 'plantBite'));
+});
+
+test('worms tangle (1 step next walk) and butterflies blow you away; never coins or the key', () => {
+  const base = board();
+  for (const kind of ['worm', 'butterfly']) {
+    const m = { kind, x: 3, y: 2, plan: { x: 2, y: 2 }, stun: 0, slow: 0 };
+    let s = { ...base, monsters: [m], thiefLevel: false, thief: null, players: base.players.map((p, i) => (i === 0 ? { ...p, pos: { x: 2, y: 2 } } : p)) };
+    const coins = s.players[0].coins;
+    s = critterRound(s);
+    assert.equal(s.players[0].coins, coins);
+    if (kind === 'worm') assert.equal(s.players[0].tangled, true);
+    else assert.notDeepEqual(s.players[0].pos, { x: 2, y: 2 });
+  }
+});
+
+test('the bow hits the first critter or plant in a straight line within 3 squares, and armor takes one hit', () => {
+  let s = give(place(withTerrain(board(), 4, 2, 'plant'), 0, 1, 2), 0, { bow: 1 });
+  const t = toolTargets(s, 'bow');
+  assert.ok(t.some((g) => g.kind === 'plant'), 'plant 3 squares away');
+  const far = place(withTerrain(board(), 5, 2, 'plant'), 0, 1, 2);
+  assert.equal(toolTargets(give(far, 0, { bow: 1 }), 'bow').length, 0, '4 squares is too far');
+  const shot = shoot(s, t.find((g) => g.kind === 'plant'));
+  assert.equal(shot.terrain[2 * 7 + 4], null);
+  assert.equal(shot.players[0].inv.bow, 0);
+  const m = { kind: 'grub', x: 3, y: 2, plan: { x: 2, y: 2 }, stun: 0, slow: 0 };
+  let a = { ...give(board(), 0, { armor: 1 }), monsters: [m], thiefLevel: false, thief: null };
+  a = { ...a, players: a.players.map((p, i) => (i === 0 ? { ...p, pos: { x: 2, y: 2 } } : p)) };
+  a = critterRound(a);
+  assert.equal(a.players[0].inv.armor, 0);
+  assert.equal(a.players[0].stunned, false);
+  assert.ok(a.events.some((e) => e.type === 'armorBreak'));
 });

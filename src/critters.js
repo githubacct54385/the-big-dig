@@ -18,8 +18,8 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function levelFeatures(levelIndex, levels, playerCount) {
   const c = RULES.critters;
-  const deepFrom = Math.max(2, levels - c.monsterDeep);
-  const guardFrom = Math.max(2, levels - c.guardianDeep);
+  const deepFrom = Math.max(0, levels - c.monsterDeep);
+  const guardFrom = Math.max(0, levels - c.guardianDeep);
   const monsters = levelIndex >= deepFrom
     ? Math.min(3, 1 + (levelIndex >= deepFrom + 2 ? 1 : 0) + (playerCount === 4 ? 1 : 0))
     : 0;
@@ -32,7 +32,12 @@ export function levelFeatures(levelIndex, levels, playerCount) {
 }
 
 // Monsters, the guardian and the swords they need. Called by generateLevel with the level's own tiles.
-export function placeCritters({ seed, levelIndex, levels, playerCount, cols, rows, tiles, terrain, order, starts }) {
+// Worms and butterflies stop being scenery when monsters are on: the level's own ambient kind turns into an attacker.
+export const ATTACKERS = { worm: 'tangles you (one step next walk)', butterfly: 'dazzles you (blown 2 squares away)' };
+
+export const BIG = { dragon: true, beast: true }; // the big monsters of the finale levels
+
+export function placeCritters({ seed, biome, levelIndex, levels, playerCount, cols, rows, tiles, terrain, order, starts }) {
   const rng = makeRng(mixSeed(seed, levelIndex + 1, 0xc17e));
   const f = levelFeatures(levelIndex, levels, playerCount);
   const startPts = [...starts].map((i) => ({ x: i % cols, y: Math.floor(i / cols) }));
@@ -45,7 +50,13 @@ export function placeCritters({ seed, levelIndex, levels, playerCount, cols, row
   });
   for (let k = 0; k < f.monsters && k < spots.length; k++) {
     const i = spots[k];
-    monsters.push({ kind: k % 2 === 0 ? 'grub' : 'swiper', x: i % cols, y: Math.floor(i / cols), plan: null, stun: 0, slow: 0 });
+    monsters.push({ kind: k === 0 && ATTACKERS[AMBIENT[biome]] ? AMBIENT[biome] : k % 2 === 0 ? 'grub' : 'swiper', x: i % cols, y: Math.floor(i / cols), plan: null, stun: 0, slow: 0 });
+  }
+  // The finale gets one big roamer too: a real dragon in the Dragon's Hoard, a wobbly beast on the Impossible Level.
+  const bigKind = biome === 'dragon' ? 'dragon' : biome === 'impossible' ? 'beast' : null;
+  if (bigKind && f.monsters > 0) {
+    const i = spots.find((q) => !monsters.some((m) => m.x === q % cols && m.y === Math.floor(q / cols)));
+    if (i !== undefined) monsters.push({ kind: bigKind, x: i % cols, y: Math.floor(i / cols), plan: null, stun: 0, slow: 0 });
   }
   let guardian = null;
   if (f.guardian) {
@@ -177,8 +188,45 @@ function monsterPlan(s, m, rng) {
   return best && best.dist < here ? { x: best.x, y: best.y } : null;
 }
 
+// ---------- plants that bite ----------
+
+// Each plant marks one or two of the squares right next to it (up, down, left, right) as bite spots for the
+// coming round. They are drawn on the board; a player still standing on one when the round ends gets bitten:
+// no walking on their next turn (they can still dig). The spots change every round.
+export function planPlants(s) {
+  if (!s.terrain || !s.cfg || !s.cfg.critters) return s;
+  const rng = makeRng(mixSeed(s.seed, s.levelIndex + 1, s.round, 0xb17e));
+  const spots = [];
+  s.terrain.forEach((k, i) => {
+    if (k !== 'plant') return;
+    const px = i % s.cols, py = Math.floor(i / s.cols);
+    const opts = rng.shuffle(DIRS.map(([dx, dy]) => ({ x: px + dx, y: py + dy })).filter((q) => inBounds(s, q.x, q.y) && terrainAt(s, q.x, q.y) !== 'rock' && terrainAt(s, q.x, q.y) !== 'plant'));
+    const n = Math.min(opts.length, RULES.critters.plantBiteSpots + (rng.next() < 0.4 ? 1 : 0));
+    for (const q of opts.slice(0, n)) spots.push({ x: q.x, y: q.y, plant: { x: px, y: py } });
+  });
+  return { ...s, biteSpots: spots };
+}
+
+function plantBites(s, ev) {
+  let cur = s;
+  for (const b of s.biteSpots || []) {
+    if (terrainAt(cur, b.plant.x, b.plant.y) !== 'plant') continue;
+    const victim = cur.players.findIndex((p) => p.pos && p.pos.x === b.x && p.pos.y === b.y);
+    if (victim < 0) continue;
+    if (cur.players[victim].inv.armor > 0) {
+      cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.inv.armor -= 1; }) };
+      ev.push({ type: 'armorBreak', player: victim });
+      continue;
+    }
+    cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
+    ev.push({ type: 'plantBite', player: victim, x: b.x, y: b.y, plant: b.plant });
+  }
+  return cur;
+}
+
 // Plans for every monster (at the start of a level, and after every round).
 export function planMonsters(s) {
+  s = planPlants(s);
   if (!s.monsters || !s.monsters.length) return s;
   const rng = makeRng(mixSeed(s.seed, s.levelIndex + 1, s.round, 0x9a17));
   const monsters = s.monsters.map((m) => ({ ...m }));
@@ -203,7 +251,7 @@ export function critterRound(s) {
     if (cur.thief) {
       const carrying = cur.thief.carrying;
       ev.push({ type: 'thiefLeaves', x: cur.thief.x, y: cur.thief.y, dropped: carrying });
-      cur = { ...cur, thief: null, looseKey: carrying ? { x: cur.thief.x, y: cur.thief.y } : cur.looseKey };
+      cur = { ...cur, thief: null, thiefBackAt: cur.round + RULES.critters.thiefAway, looseKey: carrying ? { x: cur.thief.x, y: cur.thief.y } : cur.looseKey };
     }
     cur = { ...cur, monsters: cur.monsters.map((m) => ({ ...m, plan: null })) };
     if (cur.guardian && guardianActive(cur)) {
@@ -214,17 +262,21 @@ export function critterRound(s) {
   }
 
   // --- the thief ---
-  if (!cur.thief && cur.thiefLevel && !cur.thiefUsed && keySpot(cur)) {
+  const comesBack = cur.thiefUsed && (cur.thiefTrips || 1) < RULES.critters.thiefTrips && cur.round >= (cur.thiefBackAt || 0);
+  if (!cur.thief && cur.thiefLevel && (!cur.thiefUsed || comesBack) && keySpot(cur)) {
     const th = spawnThief(cur, rng);
     if (th) {
       th.plan = null;
-      cur = { ...cur, thief: th, thiefUsed: true };
+      cur = { ...cur, thief: th, thiefUsed: true, thiefTrips: (cur.thiefTrips || 0) + 1 };
       cur.thief.plan = thiefPlan(cur, cur.thief, rng);
       ev.push({ type: 'thiefAppears', x: th.x, y: th.y, plan: cur.thief.plan });
     }
   } else if (cur.thief) {
     cur = thiefRound(cur, rng, ev);
+    if (!cur.thief) cur = { ...cur, thiefUsed: true, thiefBackAt: cur.round + RULES.critters.thiefAway };
   }
+
+  cur = plantBites(cur, ev);
 
   // --- roaming monsters ---
   if (cur.monsters.length) cur = monstersRound(cur, ev);
@@ -319,15 +371,39 @@ function monstersRound(s, ev) {
 // A monster reaches a player: a grub holds them (they cannot walk next turn); a swiper takes one power-up
 // if they have one. Never coins, never the key. The monster then rests for 2 rounds.
 function monsterHit(s, m, victim, rng, ev, i) {
-  m.stun = RULES.critters.monsterRest; m.plan = null;
+  if (s.players[victim].inv.armor > 0) {
+    ev.push({ type: 'armorBreak', player: victim });
+    m.stun = RULES.critters.monsterRest; m.plan = null;
+    return { ...s, players: setPlayer(s, victim, (p) => { p.inv.armor -= 1; }) };
+  }
+  m.stun = BIG[m.kind] ? RULES.critters.bigRest : RULES.critters.monsterRest; m.plan = null;
+  if (m.kind === 'worm') {
+    ev.push({ type: 'monsterTangle', monster: i, player: victim, x: m.x, y: m.y, kind: 'worm' });
+    return { ...s, players: setPlayer(s, victim, (p) => { p.tangled = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
+  }
+  if (m.kind === 'butterfly') {
+    const me = s.players[victim].pos;
+    const dx = Math.sign(me.x - m.x) || 1, dy = Math.sign(me.y - m.y);
+    let x = me.x, y = me.y;
+    for (let n = 0; n < 2; n++) {
+      const nx = x + dx, ny = dy && n === 1 ? y + dy : y;
+      if (!inBounds(s, nx, ny) || !walkable(s, nx, ny) || s.players.some((q) => q.pos && q.pos.x === nx && q.pos.y === ny) || critterAt(s, nx, ny)) break;
+      const tl = s.tiles[idx(s, nx, ny)];
+      if (terrainAt(s, nx, ny) || ((tl.kind === 'key' || tl.kind === 'chest') && !tl.dug)) break;
+      x = nx; y = ny;
+    }
+    ev.push({ type: 'monsterDazzle', monster: i, player: victim, x: m.x, y: m.y, to: { x, y }, kind: 'butterfly' });
+    return { ...s, players: setPlayer(s, victim, (p) => { p.pos = { x, y }; }) };
+  }
   const inv = s.players[victim].inv;
   const have = ITEMS.filter((k) => inv[k] > 0);
-  if (m.kind === 'swiper' && have.length) {
+  if ((m.kind === 'swiper' || BIG[m.kind]) && have.length) {
     const item = rng.pick(have);
-    ev.push({ type: 'monsterSwipe', monster: i, player: victim, item, x: m.x, y: m.y });
-    return { ...s, players: setPlayer(s, victim, (p) => { p.inv[item] -= 1; }) };
+    ev.push({ type: 'monsterSwipe', monster: i, player: victim, item, x: m.x, y: m.y, kind: m.kind });
+    // A big monster swipes AND grabs: you lose a power-up and your next walk.
+    return { ...s, players: setPlayer(s, victim, (p) => { p.inv[item] -= 1; if (BIG[m.kind]) { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; } }) };
   }
-  ev.push({ type: 'monsterGrab', monster: i, player: victim, x: m.x, y: m.y });
+  ev.push({ type: 'monsterGrab', monster: i, player: victim, x: m.x, y: m.y, kind: m.kind });
   return { ...s, players: setPlayer(s, victim, (p) => { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
 }
 
@@ -349,10 +425,30 @@ function knockBack(s, pos, from, n) {
 }
 export { knockBack };
 
+// The first critter or plant in each straight line (8 directions) within bowReach. Rocks and other plants block the line.
+function bowTargets(s, me) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    for (let n = 1; n <= RULES.critters.bowReach; n++) {
+      const x = me.x + dx * n, y = me.y + dy * n;
+      if (!inBounds(s, x, y)) break;
+      if (thiefAt(s, x, y)) { out.push({ kind: 'thief', x, y }); break; }
+      const mi = s.monsters.findIndex((m) => m.x === x && m.y === y);
+      if (mi >= 0) { out.push({ kind: 'monster', i: mi, x, y }); break; }
+      const tr = terrainAt(s, x, y);
+      if (tr === 'plant') { out.push({ kind: 'plant', x, y }); break; }
+      if (tr === 'rock') break;
+    }
+  }
+  return out;
+}
+
 // Things a player could hit or net from where they stand.
 export function toolTargets(s, item, who = s.active) {
   const me = s.players[who].pos;
   if (!me || !s.cfg.critters) return [];
+  if (item === 'bow') return bowTargets(s, me);
   const reach = item === 'net' ? RULES.critters.netReach : 1;
   const out = [];
   if (s.thief && chebyshev(me, s.thief) <= reach) out.push({ kind: 'thief', x: s.thief.x, y: s.thief.y });
@@ -373,7 +469,7 @@ export function hitCritter(s, target, how, from) {
   }
   if (target.kind === 'thief') {
     if (!s.thief) return { fail: 'no-target' };
-    const lands = how === 'bomb' ? { x: s.thief.x, y: s.thief.y } : knockBack(s, s.thief, from, RULES.gloveShove);
+    const lands = how === 'bomb' || how === 'bow' ? { x: s.thief.x, y: s.thief.y } : knockBack(s, s.thief, from, RULES.gloveShove);
     const dropped = s.thief.carrying;
     let ns = dropThiefKey(s);
     ns = { ...ns, thief: { ...ns.thief, x: lands.x, y: lands.y }, looseKey: dropped ? { x: s.thief.x, y: s.thief.y } : ns.looseKey };
@@ -382,8 +478,8 @@ export function hitCritter(s, target, how, from) {
   if (target.kind === 'monster') {
     const m = s.monsters[target.i];
     if (!m) return { fail: 'no-target' };
-    const lands = how === 'bomb' ? { x: m.x, y: m.y } : knockBack(s, m, from, RULES.gloveShove);
-    const monsters = s.monsters.map((q, i) => (i === target.i ? { ...q, x: lands.x, y: lands.y, stun: RULES.critters.monsterStun, plan: null } : q));
+    const lands = how === 'bomb' || how === 'bow' ? { x: m.x, y: m.y } : knockBack(s, m, from, RULES.gloveShove);
+    const monsters = s.monsters.map((q, i) => (i === target.i ? { ...q, x: lands.x, y: lands.y, stun: BIG[q.kind] ? RULES.critters.bigStun : RULES.critters.monsterStun, plan: null } : q));
     return { state: { ...s, monsters }, event: { type: 'monsterHit', monster: target.i, x: lands.x, y: lands.y, how } };
   }
   return { fail: 'no-target' };

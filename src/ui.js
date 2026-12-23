@@ -4,17 +4,19 @@ import { canDigHere, canStealFrom, stealSpots, reachable, digSquares, grappleTar
 import { toolTargets, guardianActive } from './critters.js';
 
 // Order matters: this is the order of the power-up slots on a player card.
-export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net'];
-// The slots on a card: the sword and the net only show when monsters are on.
+export const ITEM_ORDER = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor'];
+// The slots on a card: the sword, net, bow and armor only show when monsters are on.
 export const itemOrder = (s) => (s.cfg.critters ? ITEM_ORDER : ITEM_ORDER.slice(0, 5));
 export const ITEM_INFO = {
   detector: { label: 'Detect', key: 'd', prompt: 'Press D to use the Metal Detector!' },
   bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
   boots: { label: 'Boots', key: 's', prompt: 'Press S to see how far the boots take you!' },
   grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
-  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUSH what is next to you!' },
+  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUNCH what is next to you: rivals, critters, plants!' },
   sword: { label: 'Sword', key: 'w', prompt: 'Press W to swing your Sword!' },
   net: { label: 'Net', key: 'e', prompt: 'Press E to throw your Net!' },
+  bow: { label: 'Bow', key: 'a', prompt: 'Press A to shoot your Bow: 3 squares in a line!' },
+  armor: { label: 'Armor', key: '', prompt: 'Your armor blocks the next hit.' },
 };
 
 // Is this power-up worth using right now? (It must be owned, and make sense.)
@@ -27,7 +29,8 @@ export function itemUsable(s, item, who = s.active) {
     return t.pulls.length + t.grab.length > 0;
   }
   if (item === 'glove') return gloveTargets(s, who).length > 0;
-  if (item === 'sword' || item === 'net') return toolTargets(s, item, who).length > 0;
+  if (item === 'armor') return false;
+  if (item === 'sword' || item === 'net' || item === 'bow') return toolTargets(s, item, who).length > 0;
   return true;
 }
 

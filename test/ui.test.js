@@ -42,7 +42,7 @@ test('item prompts name the key to press, only for items you can use', () => {
   assert.match(itemPrompt(s, 1).text, /Press S/);
   assert.equal(itemUsable(s, 'bomb', 1), false, 'only the active player can use items');
   assert.equal(itemUsable({ ...s, boosted: true }, 'boots'), false);
-  for (const info of Object.values(ITEM_INFO)) assert.match(info.prompt, new RegExp(`Press ${info.key.toUpperCase()}\\b`));
+  for (const info of Object.values(ITEM_INFO).filter((i) => i.key)) assert.match(info.prompt, new RegExp(`Press ${info.key.toUpperCase()}\\b`));
 });
 
 test('hook with nowhere to go is not offered; aim by arrow key picks the farthest square or the key', () => {
