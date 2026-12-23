@@ -69,7 +69,7 @@ export const PAGES = [
     rows: [
       { icon: 'glove', head: 'Glove (F): PUSH!', lines: [`Next to a player? Shove them ${RULES.gloveShove} squares`, 'away. It ends your turn.'] },
       { icon: 'key', head: 'Key falls out!', lines: ['If the key holder is not safe, the', 'key drops where they stood. Walk', 'onto it to pick it up!'] },
-      { badge: 'zZ', head: 'Dizzy!', lines: ['A pushed or bombed player cannot', 'walk next turn. They can still dig.'] },
+      { badge: 'zZ', head: 'Dizzy!', lines: ['Stars spin over a pushed or bombed', 'player: no walking next turn, dig only.'] },
       { badge: '=', head: 'Chests are shared', lines: ['The key holder can stand on a chest', 'even if a rival is on it.'] },
     ],
   },

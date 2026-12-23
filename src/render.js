@@ -713,11 +713,22 @@ function drawBoard(ctx, s, ui) {
     ctx.restore();
     text(ctx, 'LOOSE KEY!', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
   }
-  // Dizzy players (pushed or bombed) cannot walk on their next turn.
-  s.players.forEach((p) => {
+  // Dizzy players (pushed or bombed) cannot walk on their next turn: stars circle over their head.
+  s.players.forEach((p, i) => {
     if (!p.stunned || !p.pos) return;
     const r = tileRect(s, p.pos.x, p.pos.y);
-    text(ctx, 'zZ DIZZY', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
+    const m = markerPoint(s, i, ui);
+    const hx = m.x - 2, hy = m.y - 6 - T * 0.17 - 8; // just above the avatar's head
+    ctx.save();
+    for (let k = 0; k < 3; k++) {
+      const a = ui.t * 4 + (k * Math.PI * 2) / 3;
+      const sx = hx + Math.cos(a) * T * 0.2, sy = hy + Math.sin(a) * T * 0.06;
+      text(ctx, '\u2605', sx, sy, { size: 18, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
+    }
+    const bob = Math.sin(ui.t * 5) * 3;
+    text(ctx, 'zZ', hx + T * 0.28, hy - 14 + bob, { size: 17, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+    ctx.restore();
+    text(ctx, 'STUNNED', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
   });
   // Aiming the glove: ring every player in reach.
   if (ui.aim === 'glove' && s.phase === 'playing') {
