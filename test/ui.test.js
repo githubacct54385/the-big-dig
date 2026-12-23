@@ -71,7 +71,8 @@ test('the sword and the net only get card slots, prompts and keys when monsters 
   assert.deepEqual(itemOrder(on), ITEM_ORDER);
   assert.equal(ITEM_INFO.sword.key, 'w');
   assert.equal(ITEM_INFO.net.key, 'e');
-  assert.equal(new Set(ITEM_ORDER.map((k) => ITEM_INFO[k].key)).size, ITEM_ORDER.length, 'every power-up has its own key');
+  const keyed = ITEM_ORDER.filter((k) => ITEM_INFO[k].key);
+  assert.equal(new Set(keyed.map((k) => ITEM_INFO[k].key)).size, keyed.length, 'every power-up you press has its own key');
   assert.equal(itemUsable(give(on, 0, { sword: 1 }), 'sword'), false, 'nothing next to you to hit');
 });
 

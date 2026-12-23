@@ -29,7 +29,9 @@ export const RULES = {
   gloveReach: 1, // ...from this close (diagonals count)
   // Hazards (no damage, nothing is ever lost): rocks block the way until a bomb breaks them,
   // mud costs 2 steps to enter, sinkholes can be walked over but never stopped on.
-  hazards: { rock: 2, mud: 2, hole: 2, extraFromLevel: 3, extra4p: 1 },
+  hazards: { rock: 2, mud: 2, hole: 2, extraFromLevel: 3, extra4p: 1, trap: 1, extraTrap: 1 },
+  // One teleport pad pair per level: end a move on one pad and you pop out on the other (the rest of your steps stay). Trap tiles: end your turn on one and you skip your next turn.
+  padPairs: 1, padMinGap: 3,
   mudCost: 2,
   bombReach: 1, // the bomb also blows back players this close (diagonals count); 0 turns that off
   bombShove: 1, // how far they are blown
@@ -45,13 +47,13 @@ export const RULES = {
     monsterDeep: 10, monsterRest: 1, monsterStun: 2, // roaming monsters from the 1st level, a second one from the 3rd; rest after a grab; stun from a hit
     guardianDeep: 8, guardianHits: 2, guardianPatience: 8, swordsForGuardian: 2, // chest guardian from the 3rd level
     plantBiteSpots: 1, // bite spots each plant marks per round (sometimes one more), next to it, shown on the board
-    plantHits: 2, // the glove needs this many punches to pull a plant out (a bomb takes it at once)
+    plantHits: 1, // the glove needs this many punches to pull a plant out (a bomb or an arrow takes it at once)
     bigRest: 2, bigStun: 1, // the big beast on the finale levels: rests 2 rounds after a grab, shrugs a hit off after 1
     bowReach: 3, // an arrow flies up to 3 squares in a straight line
     netSlow: 4, netReach: 2, // a net slows a critter for 4 rounds; thrown up to 2 squares
     napAfter: 12, // nobody dug for this many turns in a row: the thief gives up and the monsters nap until somebody digs
   },
-  monsterWeights: { sword: 0.03, net: 0.03, bow: 0.03, armor: 0.03 }, // extra tiles that come out of the sand share
+  monsterWeights: { sword: 0.03, net: 0.03, bow: 0.03, armor: 0.03, shield: 0.03 }, // extra tiles that come out of the sand share
   // Safety net: a level that goes this many turns is reported as stuck by the simulator.
   turnCap: 400,
 };
@@ -59,8 +61,10 @@ export const RULES = {
 export const STEAL_COSTS = [0, 2];
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
-export const ITEMS = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor'];
-const INV0 = () => ({ detector: 0, bomb: 0, boots: 0, grapple: 0, glove: 0, sword: 0, net: 0, bow: 0, armor: 0 });
+export const ITEMS = ['detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor', 'shield'];
+const INV0 = () => ({ detector: 0, bomb: 0, boots: 0, grapple: 0, glove: 0, sword: 0, net: 0, bow: 0, armor: 0, shield: 0 });
+// Passive items: nothing to press, they work by themselves (armor blocks one hit, the shield stops the key thief once).
+export const PASSIVE = ['armor', 'shield'];
 
 export const idx = (s, x, y) => y * s.cols + x;
 export const inBounds = (s, x, y) => x >= 0 && y >= 0 && x < s.cols && y < s.rows;
@@ -84,7 +88,9 @@ export function startPositions(cols, rows, n) {
   return [{ x: 0, y: 0 }, { x: cols - 1, y: rows - 1 }, { x: cols - 1, y: 0 }, { x: 0, y: rows - 1 }];
 }
 
-export const TERRAIN = ['rock', 'mud', 'hole'];
+export const TERRAIN = ['rock', 'mud', 'hole', 'trap'];
+export const PAD = 'pad'; // teleport pad: there is exactly one pair per level
+export const TRAP = 'trap'; // end your turn on it and you skip your next turn
 export const PLANT = 'plant'; // a snapping plant: step on it and the rest of your turn is lost
 
 // Can a player, taking turns of `moveRange` steps and stopping only on squares they may stand
@@ -96,9 +102,16 @@ function everyStopReachable(cols, rows, terrain, startList) {
 }
 
 function reachesAll(cols, rows, terrain, start) {
+  return reachesAllWith(cols, rows, terrain, start, true) && reachesAllWith(cols, rows, terrain, start, false);
+}
+
+// `special`: whether traps and pads count as squares you may stop on. Both must work: every square (those two included) can be
+// reached, and every other square can be reached without ever stopping on a trap or a pad.
+function reachesAllWith(cols, rows, terrain, start, special) {
   const n = cols * rows, R = RULES.moveRange;
   // A snapping plant ends your turn, so for "can I always get there" it counts as a wall.
-  const stand = (i) => terrain[i] !== 'rock' && terrain[i] !== 'hole' && terrain[i] !== 'plant';
+  // Traps and pads are never squares you are forced to stop on (a trap costs a turn, a pad moves you), so every dig square must be reachable without stopping on one.
+  const stand = (i) => terrain[i] !== 'rock' && terrain[i] !== 'hole' && terrain[i] !== 'plant' && (special || (terrain[i] !== 'trap' && terrain[i] !== 'pad'));
   const enter = (i) => (terrain[i] === 'rock' || terrain[i] === 'plant' ? Infinity : terrain[i] === 'mud' ? RULES.mudCost : 1);
   const seen = new Uint8Array(n);
   const dist = new Int16Array(n);
@@ -160,7 +173,7 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards 
   if (hazards) {
     const h = RULES.hazards;
     const extra = levelIndex >= h.extraFromLevel ? 1 : 0;
-    const counts = { rock: h.rock + extra + (playerCount === 4 ? h.extra4p : 0), mud: h.mud + extra, hole: h.hole + extra };
+    const counts = { rock: h.rock + extra + (playerCount === 4 ? h.extra4p : 0), mud: h.mud + extra, hole: h.hole + extra, trap: h.trap + (extra ? h.extraTrap : 0) };
     const pool = rng.shuffle(order.slice(3));
     for (const kind of TERRAIN) {
       let left = counts[kind];
@@ -172,6 +185,24 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards 
         if (kind !== 'mud') tiles[i] = mk('sand');
         left -= 1;
       }
+    }
+    // One pair of teleport pads, far enough apart to be worth it. Nothing is ever hidden under them.
+    for (let pair = 0; pair < RULES.padPairs; pair++) {
+      let first = -1;
+      for (let k = 0; k < pool.length; k++) {
+        const i = pool[k];
+        if (terrain[i]) continue;
+        const x = i % cols, y = (i - x) / cols;
+        if (first >= 0) {
+          const fx = first % cols, fy = (first - fx) / cols;
+          if (Math.abs(fx - x) + Math.abs(fy - y) < RULES.padMinGap) continue;
+        }
+        terrain[i] = PAD;
+        if (!everyStopReachable(cols, rows, terrain, startIdx)) { terrain[i] = null; continue; }
+        tiles[i] = mk('sand');
+        if (first < 0) first = i; else break;
+      }
+      if (first >= 0 && terrain.filter((t) => t === PAD).length % 2 === 1) terrain[first] = null; // no partner: no pad
     }
   }
   let monsters = [], guardian = null, thiefLevel = false;
@@ -381,7 +412,7 @@ export function turnDistance(s, target, opts = {}) {
 // Can this player dig this tile (ignoring where they are standing)?
 export function canDigTile(s, x, y, who = s.active) {
   if (!inBounds(s, x, y)) return false;
-  if (!canStandOn(s, x, y) || terrainAt(s, x, y) === PLANT) return false;
+  if (!canStandOn(s, x, y) || [PLANT, PAD, TRAP].includes(terrainAt(s, x, y))) return false;
   const t = s.tiles[idx(s, x, y)];
   if (t.dug) return false;
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder !== who) return false;
@@ -520,9 +551,14 @@ function endTurn(s, stoleThisTurn) {
   // Protection counts the HOLDER'S OWN turns (not everybody's), so a thief always gets a walk
   // to the chest plus a dig turn before the key can be taken back, however many players there are.
   if (!stoleThisTurn && protect > 0 && s.active === s.holder) protect -= 1;
+  // Ending your turn on a trap tile costs you your whole next turn.
+  const me = s.players[s.active];
+  const trapped = me.pos && terrainAt(s, me.pos.x, me.pos.y) === TRAP;
   const next = {
     ...s,
     protect,
+    players: trapped ? setPlayer(s, s.active, (p) => { p.skip = true; }) : s.players,
+    events: trapped ? [...s.events, { type: 'trapped', player: s.active, x: me.pos.x, y: me.pos.y }] : s.events,
     hint: null,
     turn: s.turn + 1,
     totalTurns: s.totalTurns + 1,
@@ -537,18 +573,22 @@ function settleTurn(s) {
   let cur = s;
   for (let guard = 0; guard < cur.players.length; guard++) {
     const slow = cur.holder === cur.active ? RULES.holderSlow : 0;
-    const stunned = cur.players[cur.active].stunned;
-    const tangled = cur.players[cur.active].tangled;
-    cur = { ...cur, steps: stunned ? 0 : tangled ? 1 : Math.max(1, RULES.moveRange - slow), boosted: false, moved: false };
-    if (stunned || tangled) cur.players = setPlayer(cur, cur.active, (p) => { p.stunned = false; p.tangled = false; });
-    if (hasPurpose(cur, cur.active)) {
+    const who = cur.players[cur.active];
+    const stunned = who.stunned;
+    const tangled = who.tangled;
+    const trapped = !!who.skip;
+    // Why can't this player walk (all the way) this turn? The screen says so in words.
+    const held = trapped ? 'trap' : stunned ? (who.why || 'stun') : tangled ? 'worm' : null;
+    cur = { ...cur, steps: stunned ? 0 : tangled ? 1 : Math.max(1, RULES.moveRange - slow), boosted: false, moved: false, held };
+    if (stunned || tangled || trapped) cur.players = setPlayer(cur, cur.active, (p) => { p.stunned = false; p.tangled = false; p.skip = false; p.why = null; });
+    if (!trapped && hasPurpose(cur, cur.active)) {
       // Somebody who got shoved onto the loose key picks it up as their turn starts.
       const up = pickUpKey(cur);
-      return { ...up, events: [...up.events, { type: 'turn', player: cur.active }] };
+      return { ...up, events: [...up.events, { type: 'turn', player: cur.active, held }] };
     }
     const skipped = cur.active;
-    cur = { ...cur, active: nextPlayer(cur, cur.active), turn: cur.turn + 1, hint: null,
-      events: [...cur.events, { type: 'skip', player: cur.active }] };
+    cur = { ...cur, active: nextPlayer(cur, cur.active), turn: cur.turn + 1, hint: null, held: null,
+      events: [...cur.events, { type: 'skip', player: cur.active, why: trapped ? 'trap' : null }] };
     if (skipped === cur.players.length - 1) cur = critterRound(cur);
   }
   return cur;
@@ -607,7 +647,7 @@ export function moveTo(s, x, y, opts = {}) {
   const cost = hit.cost;
   const wearing = cost > s.steps;
   const steps = s.steps + (wearing ? RULES.bootsBonus : 0);
-  const ns = { ...fresh(s), steps: steps - cost, hint: null, moved: true };
+  let ns = { ...fresh(s), steps: steps - cost, hint: null, moved: true };
   ns.players = setPlayer(ns, s.active, (p) => {
     p.pos = { x, y }; p.stats.steps += cost;
     if (wearing) { p.inv.boots -= 1; p.stats.powerups += 1; p.stats.boots += 1; }
@@ -615,18 +655,34 @@ export function moveTo(s, x, y, opts = {}) {
   if (wearing) ns.boosted = true;
   ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: routePath(s, from, x, y, s.steps + (withBoots ? RULES.bootsBonus : 0)), boots: wearing }];
   if (terr === PLANT) {
-    // SNAP! The plant holds you for the rest of the turn, and you are still shaking it off next turn (no walking,
-    // you can still dig). Nothing is ever lost.
+    // SNAP! The plant holds you for the rest of this turn (you cannot dig on a plant either, so the turn is over).
+    // Next turn you walk as normal. Nothing is ever lost.
     if (s.players[s.active].inv.armor > 0) {
       ns.players = setPlayer(ns, s.active, (p) => { p.inv.armor -= 1; });
       ns.events.push({ type: 'armorBreak', player: s.active });
     } else {
       ns.steps = 0;
-      ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; p.stunned = true; });
+      ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; });
       ns.events.push({ type: 'snap', player: s.active, x, y });
     }
   }
+  ns = pickUpKey(ns); // a loose key lying on a pad is picked up before you zap away
+  if (terr === PAD) {
+    // Teleport pad: end a move on one and you pop out on its partner (the steps you have left stay yours).
+    const out = padPartner(ns, x, y);
+    if (out && !blockedByPlayer(ns, out.x, out.y, s.active)) {
+      ns.players = setPlayer(ns, s.active, (p) => { p.pos = { x: out.x, y: out.y }; });
+      ns.events = [...ns.events, { type: 'teleport', player: s.active, from: { x, y }, to: { x: out.x, y: out.y } }];
+    }
+  }
   return maybeAutoEnd(pickUpKey(ns));
+}
+
+// The other end of a teleport pad (or null).
+export function padPartner(s, x, y) {
+  if (!s.terrain || s.terrain[idx(s, x, y)] !== PAD) return null;
+  const j = s.terrain.findIndex((t, i) => t === PAD && i !== idx(s, x, y));
+  return j < 0 ? null : { x: j % s.cols, y: (j - (j % s.cols)) / s.cols };
 }
 
 // One keyboard step. Stepping onto another player or a sinkhole hops past it to the next square
@@ -666,6 +722,8 @@ export function dig(s) {
   if (t.dug) return blocked(s, 'already-dug');
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder !== me) return blocked(s, 'locked');
   if (terrainAt(s, x, y) === PLANT) return blocked(s, 'plant');
+  if (terrainAt(s, x, y) === PAD) return blocked(s, 'pad');
+  if (terrainAt(s, x, y) === TRAP) return blocked(s, 'trap');
   if (t.kind === 'chest' && t.locked && t.revealed && guardianActive(s)) return blocked(s, 'guarded');
   if (t.kind === 'chest' && t.locked && t.revealed && s.holder === me && s.moved) return blocked(s, 'chest-needs-rest');
 
@@ -857,7 +915,7 @@ function blastPlayers(s, me) {
       const lands = moved ? from : popSpot(ns, from, here);
       if (lands) { ns = { ...ns, holder: null, looseKey: lands, protect: 0 }; dropped = true; }
     }
-    ns = { ...ns, players: setPlayer(ns, i, (p) => { p.pos = { ...to }; p.stunned = true; }) };
+    ns = { ...ns, players: setPlayer(ns, i, (p) => { p.pos = { ...to }; p.stunned = true; p.why = 'blast'; }) };
     events.push({ type: 'blast', player: me, target: i, from, to: { ...to }, moved, dropped });
   }
   return { state: ns, events };
@@ -904,7 +962,7 @@ export function push(s, target) {
   const drops = s.holder === target && s.protect === 0;
   let ns = { ...fresh(s), idle: s.idle + 1 };
   ns.players = setPlayer(ns, me, (p) => { p.inv.glove -= 1; p.stats.powerups += 1; p.stats.pushes += 1; });
-  ns.players = setPlayer(ns, target, (p) => { p.pos = { ...t.to }; if (p.inv.armor > 0) { p.inv.armor -= 1; ns.events = [...(ns.events || []), { type: 'armorBreak', player: target }]; } else p.stunned = true; });
+  ns.players = setPlayer(ns, target, (p) => { p.pos = { ...t.to }; if (p.inv.armor > 0) { p.inv.armor -= 1; ns.events = [...(ns.events || []), { type: 'armorBreak', player: target }]; } else { p.stunned = true; p.why = 'push'; } });
   if (drops) {
     const lands = moved ? from : popSpot(ns, from, s.players[me].pos);
     if (lands) { ns.holder = null; ns.looseKey = lands; ns.protect = 0; }
@@ -993,7 +1051,7 @@ export function nearestTreasureDistance(s, x, y) {
 export function useItem(s, item) {
   if (s.phase !== 'playing') return s;
   const me = s.active;
-  if (!ITEMS.includes(item) || ['grapple', 'glove', 'sword', 'net', 'bow', 'armor'].includes(item) || s.players[me].inv[item] < 1) return blocked(s, 'no-item');
+  if (!ITEMS.includes(item) || ['grapple', 'glove', 'sword', 'net', 'bow', ...PASSIVE].includes(item) || s.players[me].inv[item] < 1) return blocked(s, 'no-item');
   if (item === 'boots' && s.boosted) return blocked(s, 'boots-active');
   const here = s.players[me].pos;
   let ns = { ...fresh(s) };

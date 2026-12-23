@@ -35,7 +35,7 @@ export function levelFeatures(levelIndex, levels, playerCount) {
 // Worms and butterflies stop being scenery when monsters are on: the level's own ambient kind turns into an attacker.
 export const ATTACKERS = { worm: 'tangles you (one step next walk)', butterfly: 'dazzles you (blown 2 squares away)' };
 
-export const BIG = { dragon: true, beast: true }; // the big monsters of the finale levels
+export const BIG = { dragon: true, beast: true, golem: true }; // the big monsters of the finale levels
 
 export function placeCritters({ seed, biome, levelIndex, levels, playerCount, cols, rows, tiles, terrain, order, starts }) {
   const rng = makeRng(mixSeed(seed, levelIndex + 1, 0xc17e));
@@ -52,8 +52,8 @@ export function placeCritters({ seed, biome, levelIndex, levels, playerCount, co
     const i = spots[k];
     monsters.push({ kind: k === 0 && ATTACKERS[AMBIENT[biome]] ? AMBIENT[biome] : k % 2 === 0 ? 'grub' : 'swiper', x: i % cols, y: Math.floor(i / cols), plan: null, stun: 0, slow: 0 });
   }
-  // The finale gets one big roamer too: a real dragon in the Dragon's Hoard, a wobbly beast on the Impossible Level.
-  const bigKind = biome === 'dragon' ? 'dragon' : biome === 'impossible' ? 'beast' : null;
+  // The finale gets one big roamer too: a real dragon in the Dragon's Hoard, a crystal golem in the Crystal Mine, a wobbly beast on the Impossible Level.
+  const bigKind = biome === 'dragon' ? 'dragon' : biome === 'impossible' ? 'beast' : biome === 'crystal' ? 'golem' : null;
   if (bigKind && f.monsters > 0) {
     const i = spots.find((q) => !monsters.some((m) => m.x === q % cols && m.y === Math.floor(q / cols)));
     if (i !== undefined) monsters.push({ kind: bigKind, x: i % cols, y: Math.floor(i / cols), plan: null, stun: 0, slow: 0 });
@@ -64,9 +64,12 @@ export function placeCritters({ seed, biome, levelIndex, levels, playerCount, co
     guardian = { x: ci % cols, y: Math.floor(ci / cols), hits: 0, lastHitTurn: -1, patience: RULES.critters.guardianPatience };
     // The sword is the guardian's answer, so the level always hides enough of them.
     let have = tiles.filter((t) => t.kind === 'sword').length;
-    for (const i of rng.shuffle(order.slice(3))) {
+    const spare = rng.shuffle(order.slice(3));
+    for (const rescue of [false, true]) for (const i of spare) {
       if (have >= RULES.critters.swordsForGuardian) break;
-      if (special.has(i) || terrain[i] || (tiles[i].kind !== 'sand' && tiles[i].kind !== 'coin')) continue;
+      if (special.has(i) || terrain[i] || tiles[i].kind === 'sword') continue;
+      // Plain tiles go first; if the level is crowded with power-ups, a power-up gives way (the guardian must always be beatable).
+      if (tiles[i].kind !== 'sand' && tiles[i].kind !== 'coin' && !rescue) continue;
       tiles[i] = { kind: 'sword', dug: false, revealed: false };
       have += 1;
     }
@@ -208,17 +211,19 @@ export function planPlants(s) {
 }
 
 function plantBites(s, ev) {
-  let cur = s;
+  // Somebody bitten last round is safe from bites this round, so a plant can never hold the same player turn after turn.
+  const safe = new Set(s.players.map((p, i) => (p.bitSafe ? i : -1)).filter((i) => i >= 0));
+  let cur = safe.size ? { ...s, players: s.players.map((p) => (p.bitSafe ? { ...p, bitSafe: false } : p)) } : s;
   for (const b of s.biteSpots || []) {
     if (terrainAt(cur, b.plant.x, b.plant.y) !== 'plant') continue;
     const victim = cur.players.findIndex((p) => p.pos && p.pos.x === b.x && p.pos.y === b.y);
-    if (victim < 0) continue;
+    if (victim < 0 || safe.has(victim)) continue;
     if (cur.players[victim].inv.armor > 0) {
       cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.inv.armor -= 1; }) };
       ev.push({ type: 'armorBreak', player: victim });
       continue;
     }
-    cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
+    cur = { ...cur, players: setPlayer(cur, victim, (p) => { p.stunned = true; p.why = 'bite'; p.bitSafe = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
     ev.push({ type: 'plantBite', player: victim, x: b.x, y: b.y, plant: b.plant });
   }
   return cur;
@@ -318,6 +323,13 @@ function thiefRound(s, rng, ev) {
       ev.push({ type: 'thiefSteal', from: null, x: th.x, y: th.y });
     } else if (cur.holder !== null && cur.protect === 0 && chebyshev(th, cur.players[cur.holder].pos) <= 1) {
       const from = cur.holder;
+      if (cur.players[from].inv.shield > 0) {
+        // The key holder's shield stops the thief once: it bounces off, is dizzy, and gives up for this level.
+        cur = { ...cur, players: setPlayer(cur, from, (p) => { p.inv.shield -= 1; }) };
+        th.stun = RULES.critters.monsterStun; th.plan = null; th.leaving = true;
+        ev.push({ type: 'shieldBlock', player: from, x: th.x, y: th.y });
+        return { ...cur, thief: th };
+      }
       th.carrying = true; th.carried = 0;
       cur = { ...cur, holder: null, protect: 0, idle: 0, players: setPlayer(cur, from, () => {}) };
       ev.push({ type: 'thiefSteal', from, x: th.x, y: th.y });
@@ -401,10 +413,10 @@ function monsterHit(s, m, victim, rng, ev, i) {
     const item = rng.pick(have);
     ev.push({ type: 'monsterSwipe', monster: i, player: victim, item, x: m.x, y: m.y, kind: m.kind });
     // A big monster swipes AND grabs: you lose a power-up and your next walk.
-    return { ...s, players: setPlayer(s, victim, (p) => { p.inv[item] -= 1; if (BIG[m.kind]) { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; } }) };
+    return { ...s, players: setPlayer(s, victim, (p) => { p.inv[item] -= 1; if (BIG[m.kind]) { p.stunned = true; p.why = 'big'; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; } }) };
   }
   ev.push({ type: 'monsterGrab', monster: i, player: victim, x: m.x, y: m.y, kind: m.kind });
-  return { ...s, players: setPlayer(s, victim, (p) => { p.stunned = true; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
+  return { ...s, players: setPlayer(s, victim, (p) => { p.stunned = true; p.why = BIG[m.kind] ? 'big' : 'grub'; p.stats.grabbed = (p.stats.grabbed ?? 0) + 1; }) };
 }
 
 // ---------- sword, net, glove and bomb against critters ----------
