@@ -33,6 +33,7 @@ export const RULES = {
   mudCost: 2,
   bombReach: 1, // the bomb also blows back players this close (diagonals count); 0 turns that off
   bombShove: 1, // how far they are blown
+  bombBreaksProtection: true, // a bomb frees the key even from a protected holder (protection still stops steals, hooks and the glove)
   // Weights for the tiles that are not the key or a chest.
   weights: { sand: 0.38, coin: 0.3, gem: 0.08, detector: 0.06, bomb: 0.06, boots: 0.04, grapple: 0.04, glove: 0.04 },
   // Critters and monsters (only with the "Monsters" switch on). Nothing here ever takes coins.
@@ -822,7 +823,7 @@ function popSpot(s, from, near) {
 }
 
 // The bomb also blows back every player right next to the bomber: they are dizzy (no walking on
-// their next turn) and an unprotected key holder drops the key, like after a glove push.
+// their next turn) and a key holder drops the key even while protected (bombBreaksProtection), unlike the glove.
 function blastPlayers(s, me) {
   const here = s.players[me].pos;
   const hit = s.players
@@ -836,7 +837,7 @@ function blastPlayers(s, me) {
     let to = pushLanding(ns, from, here, RULES.bombShove, ns.looseKey);
     const moved = to.x !== from.x || to.y !== from.y;
     let dropped = false;
-    if (ns.holder === i && ns.protect === 0) {
+    if (ns.holder === i && (ns.protect === 0 || RULES.bombBreaksProtection)) {
       const lands = moved ? from : popSpot(ns, from, here);
       if (lands) { ns = { ...ns, holder: null, looseKey: lands, protect: 0 }; dropped = true; }
     }
