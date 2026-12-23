@@ -37,11 +37,15 @@ export const RULES = {
   weights: { sand: 0.38, coin: 0.3, gem: 0.08, detector: 0.06, bomb: 0.06, boots: 0.04, grapple: 0.04, glove: 0.04 },
   // Critters and monsters (only with the "Monsters" switch on). Nothing here ever takes coins.
   critters: {
-    plantFrom: 2, plantMoreFrom: 5, plants: 1, // snapping plants: from the 3rd level, one more from the 6th
-    thiefFrom: 1, thiefChance: 0.6, // the key thief: from the 2nd level, on 6 levels in 10
+    plantFrom: 0, plantMoreFrom: 4, plants: 1, // snapping plants: from the 1st level, one more from the 5th
+    thiefFrom: 0, thiefChance: 1, // the key thief: on every level, from the 1st
+    thiefTrips: 2, thiefAway: 2, // it may come back once per level, 2 rounds after it leaves
     thiefDash: 3, thiefHold: 4, // squares it dashes each round, and rounds it carries the key before it drops it
-    monsterDeep: 4, monsterRest: 2, monsterStun: 3, // roaming monsters on the last 4 levels; rest after a grab; stun from a hit
-    guardianDeep: 2, guardianHits: 2, guardianPatience: 8, swordsForGuardian: 2, // chest guardian on the last 2 levels
+    monsterDeep: 10, monsterRest: 1, monsterStun: 2, // roaming monsters from the 1st level, a second one from the 3rd; rest after a grab; stun from a hit
+    guardianDeep: 8, guardianHits: 2, guardianPatience: 8, swordsForGuardian: 2, // chest guardian from the 3rd level
+    plantBiteSpots: 1, // bite spots each plant marks per round (sometimes one more), next to it, shown on the board
+    plantHits: 2, // the glove needs this many punches to pull a plant out (a bomb takes it at once)
+    bigRest: 2, bigStun: 1, // the big beast on the finale levels: rests 2 rounds after a grab, shrugs a hit off after 1
     netSlow: 4, netReach: 2, // a net slows a critter for 4 rounds; thrown up to 2 squares
     napAfter: 12, // nobody dug for this many turns in a row: the thief gives up and the monsters nap until somebody digs
   },
@@ -183,7 +187,7 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards 
       tiles[i] = mk('sand');
       left -= 1;
     }
-    ({ monsters, guardian, thiefLevel } = placeCritters({ seed, levelIndex, levels: crit.levels, playerCount, cols, rows, tiles, terrain, order, starts }));
+    ({ monsters, guardian, thiefLevel } = placeCritters({ seed, biome, levelIndex, levels: crit.levels, playerCount, cols, rows, tiles, terrain, order, starts }));
   }
   return { tiles, mod, terrain, monsters, guardian, thiefLevel };
 }
@@ -227,7 +231,10 @@ export function createGame({ seed, players, levels, stealCost, hazards = true, c
     round: 0, // rounds finished in this level (everybody has played once)
     thief: null, // {x, y, plan, carrying, carried, stun, slow}
     thiefLevel, // may a thief show up on this level? (it does when the key is found)
-    thiefUsed: false, // at most one per level
+    thiefUsed: false, // has the thief come yet this level?
+    biteSpots: [], // squares a plant will bite this round, [{x, y, plant: {x, y}}]
+    plantHits: {}, // square index -> punches a plant has taken
+    thiefTrips: 0, thiefBackAt: 0, // how many times it came, and the round it may come back
     monsters, // [{kind: 'grub' | 'swiper', x, y, plan, stun, slow}]
     guardian, // {x, y, hits, lastHitTurn, patience} sleeping on the locked chest
     protect: 0,
@@ -529,8 +536,9 @@ function settleTurn(s) {
   for (let guard = 0; guard < cur.players.length; guard++) {
     const slow = cur.holder === cur.active ? RULES.holderSlow : 0;
     const stunned = cur.players[cur.active].stunned;
-    cur = { ...cur, steps: stunned ? 0 : Math.max(1, RULES.moveRange - slow), boosted: false, moved: false };
-    if (stunned) cur.players = setPlayer(cur, cur.active, (p) => { p.stunned = false; });
+    const tangled = cur.players[cur.active].tangled;
+    cur = { ...cur, steps: stunned ? 0 : tangled ? 1 : Math.max(1, RULES.moveRange - slow), boosted: false, moved: false };
+    if (stunned || tangled) cur.players = setPlayer(cur, cur.active, (p) => { p.stunned = false; p.tangled = false; });
     if (hasPurpose(cur, cur.active)) {
       // Somebody who got shoved onto the loose key picks it up as their turn starts.
       const up = pickUpKey(cur);
@@ -604,9 +612,10 @@ export function moveTo(s, x, y, opts = {}) {
   if (wearing) ns.boosted = true;
   ns.events = [{ type: 'move', player: s.active, from: { ...from }, to: { x, y }, cost, path: routePath(s, from, x, y, s.steps + (withBoots ? RULES.bootsBonus : 0)), boots: wearing }];
   if (terr === PLANT) {
-    // SNAP! The plant holds you for the rest of the turn. Nothing is lost.
+    // SNAP! The plant holds you for the rest of the turn, and you are still shaking it off next turn (no walking,
+    // you can still dig). Nothing is ever lost.
     ns.steps = 0;
-    ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; });
+    ns.players = setPlayer(ns, s.active, (p) => { p.stats.snaps += 1; p.stunned = true; });
     ns.events.push({ type: 'snap', player: s.active, x, y });
   }
   return maybeAutoEnd(pickUpKey(ns));
@@ -856,9 +865,17 @@ function pushCritter(s, target) {
   let ns = { ...fresh(s), idle: s.idle + 1 };
   ns.players = setPlayer(ns, me, (p) => { p.inv.glove -= 1; p.stats.powerups += 1; p.stats.pushes += 1; });
   if (t.kind === 'plant') {
-    ns.terrain = ns.terrain.slice();
-    ns.terrain[idx(s, t.x, t.y)] = null;
-    ns.events = [{ type: 'plantGone', player: me, x: t.x, y: t.y, how: 'glove' }];
+    const k = idx(s, t.x, t.y);
+    const hits = ((s.plantHits || {})[k] || 0) + 1;
+    if (hits >= RULES.critters.plantHits) {
+      ns.terrain = ns.terrain.slice();
+      ns.terrain[k] = null;
+      ns.plantHits = { ...(s.plantHits || {}) }; delete ns.plantHits[k];
+      ns.events = [{ type: 'plantGone', player: me, x: t.x, y: t.y, how: 'glove' }];
+    } else {
+      ns.plantHits = { ...(s.plantHits || {}), [k]: hits };
+      ns.events = [{ type: 'plantHit', player: me, x: t.x, y: t.y, hits, left: RULES.critters.plantHits - hits }];
+    }
   } else {
     const r = hitCritter(ns, t, 'glove', s.players[me].pos);
     if (r.fail) return blocked(s, r.fail);
@@ -1029,6 +1046,10 @@ export function advance(s) {
     thief: null,
     thiefLevel,
     thiefUsed: false,
+    thiefTrips: 0,
+    thiefBackAt: 0,
+    plantHits: {},
+    biteSpots: [],
     monsters,
     guardian,
     players: s.players.map((p, i) => ({ ...p, pos: { ...starts[i] }, stunned: false })),

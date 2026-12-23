@@ -1,6 +1,6 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
-import { standings, placeOf, visibleKind, focus, routePath, gloveTargets, RULES } from './logic.js';
+import { standings, placeOf, visibleKind, focus, routePath, gloveTargets, terrainAt, RULES } from './logic.js';
 import { actionState, turnPrompt, itemPrompt, itemUsable, guides, itemOrder, ITEM_INFO } from './ui.js';
 import { ambientCritters, ambientPos, guardianActive, toolTargets, isNapping } from './critters.js';
 import { AVATARS, drawAvatar } from './avatars.js';
@@ -214,6 +214,9 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.7, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#ff6f60'; ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.55, r * 0.14, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
       ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#3b0000'; ctx.lineWidth = Math.max(3, size * 0.07);
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.42, r * 0.1, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.moveTo(sx * r * 0.5, -r * 0.7); ctx.lineTo(sx * r * 0.08, -r * 0.5); ctx.stroke(); }
+      ctx.lineWidth = Math.max(2, size * 0.05); ctx.strokeStyle = '#1a1a1a'; ctx.fillStyle = '#fff';
       for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k * r * 0.26 - r * 0.11, -r * 0.15); ctx.lineTo(k * r * 0.26 + r * 0.11, -r * 0.15); ctx.lineTo(k * r * 0.26, r * 0.12); ctx.closePath(); ctx.fill(); ctx.stroke(); }
       break;
     }
@@ -238,6 +241,47 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
       for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.1, r * 0.2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.3, -r * 0.08, r * 0.09, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill(); }
       ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.3, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
       for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.2, -r * 0.3); ctx.lineTo(sx * r * 0.35, -r * 0.7); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.35, -r * 0.72, r * 0.08, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke(); }
+      break;
+    }
+    case 'dragon': { // the big red dragon of the Dragon's Hoard: horns, wings, fiery smile
+      const fl = Math.sin((opts.t ?? 0) * 4) * r * 0.1;
+      ctx.fillStyle = '#b3261e';
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * r * 0.4, -r * 0.1); ctx.lineTo(sx * r * 1.15, -r * 0.7 + fl); ctx.lineTo(sx * r * 0.95, r * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * 0.72, r * 0.7, 0, 0, Math.PI * 2); ctx.fillStyle = '#e0453a'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, r * 0.3, r * 0.4, r * 0.3, 0, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+      for (const sx of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(sx * r * 0.3, -r * 0.55); ctx.lineTo(sx * r * 0.5, -r * 1.0); ctx.lineTo(sx * r * 0.1, -r * 0.62); ctx.closePath(); ctx.fillStyle = '#fff3cf'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.1, r * 0.17, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.08, r * 0.08, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(0, r * 0.05, r * 0.3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      break;
+    }
+    case 'beast': { // the big wobbly rainbow beast of the Impossible Level
+      const w = Math.sin((opts.t ?? 0) * 3) * r * 0.06;
+      const cols = ['#ff6ad5', '#fff25a', '#6af0ff'];
+      for (let k = 2; k >= 0; k--) { ctx.beginPath(); ctx.ellipse(0, r * 0.15, r * (0.95 - k * 0.2) + w, r * (0.8 - k * 0.17) - w, 0, 0, Math.PI * 2); ctx.fillStyle = cols[k]; ctx.fill(); ctx.stroke(); }
+      for (const sx of [-1, 1]) {
+        ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.1, r * 0.2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.3 + w, -r * 0.08, r * 0.09, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(sx * r * 0.45, -r * 0.5); ctx.lineTo(sx * r * 0.7, -r * 0.95); ctx.lineTo(sx * r * 0.2, -r * 0.6); ctx.closePath(); ctx.fillStyle = '#3a0a5a'; ctx.fill(); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, r * 0.25, r * 0.35, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      break;
+    }
+    case 'worm': { // a fat pink worm with a wriggle
+      const w = Math.sin((opts.t ?? 0) * 6) * r * 0.12;
+      for (let k = 3; k >= 0; k--) { ctx.beginPath(); ctx.arc(-r * 0.6 + k * r * 0.4, r * 0.35 + (k % 2 ? w : -w), r * 0.3, 0, Math.PI * 2); ctx.fillStyle = k === 3 ? '#ff8fb3' : '#f0658f'; ctx.fill(); ctx.stroke(); }
+      for (const sx of [0.18, 0.5]) { ctx.beginPath(); ctx.arc(r * 0.6 + sx * r * 0.2 - r * 0.15, r * 0.3 - w, r * 0.09, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(r * 0.6, r * 0.45 - w, r * 0.12, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      break;
+    }
+    case 'butterfly': { // a big orange butterfly with spots
+      const f = 0.7 + 0.3 * Math.abs(Math.sin((opts.t ?? 0) * 8));
+      for (const sx of [-1, 1]) {
+        ctx.beginPath(); ctx.ellipse(sx * r * 0.5, -r * 0.2, r * 0.5 * f, r * 0.55, sx * 0.4, 0, Math.PI * 2); ctx.fillStyle = '#ff9a2e'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(sx * r * 0.4, r * 0.4, r * 0.35 * f, r * 0.4, -sx * 0.4, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx * r * 0.55, -r * 0.25, r * 0.14, 0, Math.PI * 2); ctx.fillStyle = '#6a2fb5'; ctx.fill();
+      }
+      ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * 0.13, r * 0.55, 0, 0, Math.PI * 2); ctx.fillStyle = '#3a2a1a'; ctx.fill(); ctx.stroke();
       break;
     }
     case 'swiper': { // a teal imp with big grabby hands
@@ -420,13 +464,13 @@ function drawTile(ctx, s, x, y, ui) {
     }
     if (anim) drawDigAnim(ctx, anim, ui, b, r);
   }
-  drawTerrain(ctx, s.terrain ? s.terrain[y * s.cols + x] : null, r);
+  drawTerrain(ctx, s.terrain ? s.terrain[y * s.cols + x] : null, r, ((s.plantHits || {})[y * s.cols + x]) || 0, ui.t);
   ctx.restore();
 }
 
 // Hazards. Every one has its own SHAPE and a word, so it never depends on color alone, and none
 // of them move (nothing here flickers, so calm mode needs no special case).
-function drawTerrain(ctx, kind, r) {
+function drawTerrain(ctx, kind, r, plantHit = 0, clock = 0) {
   if (!kind) return;
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2, u = r.w / 100;
   ctx.save();
@@ -453,8 +497,10 @@ function drawTerrain(ctx, kind, r) {
     text(ctx, 'MUD 2', r.x + 8 * u, r.y + 14 * u, { size: 12, weight: 900, color: '#fff', stroke: '#2d1a0b' });
   } else if (kind === 'plant') {
     // A snapping plant: stands still, mouth open. Step on it and it snaps (you lose the rest of your turn).
-    drawIcon(ctx, 'plant', cx, cy - 6 * u, r.w * 0.72);
-    text(ctx, 'SNAP!', cx, r.y + r.h - 11 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#1b4d1e' });
+    const hit = plantHit;
+    const wob = hit ? Math.sin((clock ?? 0) * 14) * 3 * u : 0;
+    drawIcon(ctx, 'plant', cx + wob, cy - 6 * u, r.w * 0.72);
+    text(ctx, hit ? 'PUNCH 1 MORE!' : 'SNAP!', cx, r.y + r.h - 11 * u, { size: hit ? 11 : 13, weight: 900, color: hit ? '#ffe14a' : '#fff', align: 'center', stroke: '#1b4d1e' });
   } else if (kind === 'hole') {
     // A sinkhole: dark pit with rings and a no-stopping cross.
     for (let k = 3; k >= 0; k--) {
@@ -614,11 +660,18 @@ function drawCritters(ctx, s, ui) {
     drawIcon(ctx, 'guardian', r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.58, { hits: s.guardian.hits });
     tag(r, s.guardian.hits ? 'OUCH! 1 more' : 'GUARDIAN zZ', '#ffe14a');
   }
+  for (const b of s.biteSpots || []) { // where a plant will bite when the round ends
+    if (terrainAt(s, b.plant.x, b.plant.y) !== 'plant') continue;
+    const r = tileRect(s, b.x, b.y);
+    const pulse = 0.5 + 0.5 * Math.sin((ui.t ?? 0) * 6);
+    rr(ctx, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 12); ctx.fillStyle = `rgba(229,57,53,${0.22 + 0.18 * pulse})`; ctx.fill(); ctx.lineWidth = 4; ctx.setLineDash([8, 6]); ctx.strokeStyle = '#e53935'; ctx.stroke(); ctx.setLineDash([]);
+    text(ctx, 'BITE!', r.x + r.w / 2, r.y + 16, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#7a0000' });
+  }
   for (const m of s.monsters) {
     const r = tileRect(s, m.x, m.y);
     if (m.plan) telegraph(m, m.plan, '#c58bff', 'NEXT');
     drawIcon(ctx, m.kind, r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.62, { t: ui.t });
-    tag(r, isNapping(s) ? 'zZ NAPPING' : m.stun > 0 ? 'zZ DIZZY' : m.slow > 0 ? 'NETTED' : m.kind === 'grub' ? 'GRUB' : 'SWIPER', '#e3c8ff');
+    tag(r, isNapping(s) ? 'zZ NAPPING' : m.stun > 0 ? 'zZ DIZZY' : m.slow > 0 ? 'NETTED' : m.kind === 'grub' ? 'GRUB' : m.kind === 'worm' ? 'WORM' : m.kind === 'butterfly' ? 'BUTTERFLY' : m.kind === 'dragon' ? 'DRAGON' : m.kind === 'beast' ? 'BIG BEAST' : 'SWIPER', '#e3c8ff');
   }
   const th = s.thief;
   if (th) {
@@ -675,7 +728,7 @@ function drawAmbient(ctx, s, ui) {
   const a = tileRect(s, 0, 0), b = tileRect(s, s.cols - 1, s.rows - 1);
   const box = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x) + T, y1: Math.max(a.y, b.y) + T };
   const t = ui.calm ? 0 : ui.t;
-  for (const c of ambientCritters(s.seed, s.levelIndex, s.ladder[s.levelIndex])) drawAmbientCritter(ctx, c, ambientPos(c, t, box), 30);
+  for (const c of ambientCritters(s.seed, s.levelIndex, s.ladder[s.levelIndex])) if (!(s.cfg.critters && (c.kind === 'worm' || c.kind === 'butterfly'))) drawAmbientCritter(ctx, c, ambientPos(c, t, box), 30);
 }
 
 function drawBoard(ctx, s, ui) {
@@ -724,7 +777,7 @@ function drawBoard(ctx, s, ui) {
     for (const g of gloveTargets(s)) {
       const r = tileRect(s, g.x, g.y);
       rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.35)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
-      text(ctx, 'PUSH!', r.x + r.w / 2, r.y + r.h - 12, { size: 14, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+      text(ctx, g.kind === 'plant' ? 'PUNCH PLANT!' : 'PUSH!', r.x + r.w / 2, r.y + r.h - 12, { size: 14, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
     }
   }
 
@@ -967,7 +1020,7 @@ function drawActionBar(ctx, s, ui) {
   rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(15,15,25,0.9)'; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = PLAYER_COLORS[s.active]; ctx.stroke();
   const aim = ui.aim === 'grapple';
-  const pr = ui.aim === 'glove' ? { title: 'Who do you push?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
+  const pr = ui.aim === 'glove' ? { title: 'Who or what do you punch?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : ui.aim === 'sword' ? { title: 'Where do you swing?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : ui.aim === 'net' ? { title: 'Where do you throw the net?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);

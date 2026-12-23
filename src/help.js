@@ -79,7 +79,7 @@ export const PAGES = [
       { icon: 'sword', head: 'Sword (W): one swing', lines: ['Hit a thief, monster or guardian next', `to you. Ends your turn. Dizzy ${C.monsterStun} rounds.`] },
       { icon: 'net', head: 'Net (E): SLOW!', lines: [`Throw it up to ${C.netReach} squares away. It moves`, `every other round for ${C.netSlow} rounds. Free!`] },
       { icon: 'bomb', head: 'Bomb', lines: ['Stuns every critter in your row, hits', 'the guardian and pops plants.'] },
-      { icon: 'glove', head: 'Glove', lines: ['Knocks a monster or the thief back,', 'or pulls a plant out of the ground.'] },
+      { icon: 'glove', head: 'Glove', lines: ['Knocks a monster or the thief back,', 'or punch a plant twice to pull it out.'] },
     ],
   },
   {
@@ -94,10 +94,10 @@ export const PAGES = [
   {
     id: 'plants', title: 'Snapping plants (monsters on)', diagram: 'plants',
     rows: [
-      { icon: 'plant', head: 'Snapping plant', lines: ['Step on it and SNAP! The rest of', 'your turn is lost. Nothing else is.'] },
-      { badge: '>', head: 'Walk around it', lines: ['You can stop next to it, but you', 'cannot walk through it.'] },
+      { icon: 'plant', head: 'Snapping plant', lines: ['Step on it and SNAP! Your turn is over', 'and you cannot walk next turn.', 'You can still dig. Nothing is lost.'] },
+      { badge: '!', head: 'It bites!', lines: ['Red BITE! squares next to it show', 'where it bites. Stand elsewhere!'] },
       { icon: 'bomb', head: 'Bomb it', lines: ['A bomb in its row blows it away.'] },
-      { icon: 'glove', head: 'Glove it', lines: ['Stand next to it and press F to', 'pull it out of the ground.'] },
+      { icon: 'glove', head: 'Glove it', lines: ['Stand next to it and press F.', 'Two punches pull it out of the ground.'] },
     ],
   },
   {
@@ -112,10 +112,10 @@ export const PAGES = [
   {
     id: 'monsters', title: 'Monsters and the guardian', diagram: 'monsters',
     rows: [
-      { icon: 'grub', head: 'Grub', lines: ['Slow. If it grabs you, you cannot', 'walk next turn. You can still dig.'] },
-      { icon: 'swiper', head: 'Swiper', lines: ['Swipes one of your power-ups.', 'Never coins. Never the key.'] },
+      { icon: 'grub', head: 'Grub or worm', lines: ['A grub grabs: no walking next turn.', 'A worm tangles: only 1 step.'] },
+      { icon: 'swiper', head: 'Swiper or butterfly', lines: ['A swiper swipes a power-up.', 'A butterfly blows you 2 squares.'] },
+      { icon: 'dragon', head: 'Dragon / Big beast', lines: ['The last level has a big one.', 'It grabs you AND swipes a power-up.'] },
       { icon: 'guardian', head: 'Guardian', lines: ['Sleeps on the locked chest. Hit it', `${C.guardianHits} times (sword W), on different`, 'turns. A bomb is a hit too.'] },
-      { badge: '->', head: 'Watch the arrows', lines: ['Monsters move after every player.', 'A purple arrow shows their next step.'] },
     ],
   },
 ];
@@ -131,7 +131,7 @@ export const TIPS = {
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },
   sword: { page: 'swordnet', lines: ['Press W next to a monster, the', 'key thief or a sleeping guardian.', 'Monsters get scared and dizzy.', `A guardian needs ${C.guardianHits} hits!`] },
   net: { page: 'swordnet', lines: ['Press E when a thief or monster', `is ${C.netReach} squares away or closer.`, 'It slows right down for a while.'] },
-  plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! You lose', 'the rest of your turn.', 'Walk around it, or clear it', 'with a bomb or the glove.'] },
+  plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! Your turn is', 'over and you cannot walk next turn.', 'Walk around it, bomb it, or', 'punch it twice with the glove (F).'] },
   thief: { page: 'thief', icon: 'thief', title: 'The key thief is here!', lines: ['It wants the key! The red arrow', 'shows where it goes next.', 'If it grabs it, stand next to it', 'and press T to take it back.'] },
   monster: { page: 'monsters', icon: 'grub', title: 'A monster is roaming!', lines: ['It moves after all the players.', 'The purple arrow shows its step.', 'A grab costs you a turn of walking,', 'a swipe costs one power-up.'] },
   guardian: { page: 'monsters', icon: 'guardian', title: 'A guardian sleeps here!', lines: ['The locked chest has a guardian.', `Hit it ${C.guardianHits} times with swords (W)`, 'on different turns, or bomb it.'] },

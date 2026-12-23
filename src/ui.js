@@ -12,7 +12,7 @@ export const ITEM_INFO = {
   bomb: { label: 'Bomb', key: 'b', prompt: 'Press B to blow up your row!' },
   boots: { label: 'Boots', key: 's', prompt: 'Press S to see how far the boots take you!' },
   grapple: { label: 'Hook', key: 'g', prompt: 'Press G to throw the Grappling Hook!' },
-  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUSH what is next to you!' },
+  glove: { label: 'Glove', key: 'f', prompt: 'Press F to PUNCH what is next to you: rivals, critters, plants!' },
   sword: { label: 'Sword', key: 'w', prompt: 'Press W to swing your Sword!' },
   net: { label: 'Net', key: 'e', prompt: 'Press E to throw your Net!' },
 };

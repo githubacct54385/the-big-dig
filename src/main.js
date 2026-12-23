@@ -184,7 +184,7 @@ const BLOCKED = {
   'no-key-holder': 'Nobody has the key yet.', 'own-key': 'You already have the key!', 'boots-active': 'Your boots are already on!',
   'not-straight': 'The hook needs a straight line.', 'too-far-to-grab': 'Too far to grab! (3 squares at most)',
   'too-far-to-push': 'The glove only reaches things right next to you.',
-  plant: 'A snapping plant! Walk around it, or clear it with a bomb or the glove.', guarded: 'A guardian sleeps on the chest! Hit it with swords (W) or a bomb.',
+  plant: 'A snapping plant! Walk around it, or clear it with a bomb or two glove punches (F).', guarded: 'A guardian sleeps on the chest! Hit it with swords (W) or a bomb.',
   'guardian-dizzy': 'The guardian is still dizzy. Hit it again on another turn!', 'nothing-to-hit': 'Nothing next to you to hit.', 'nothing-to-net': 'Nothing close enough to net.',
   'chest-needs-rest': 'You moved this turn. Dig the chest next turn!',
   rock: 'A boulder is in the way! A bomb can break it.', hole: 'You cannot stop on a sinkhole. Walk across it!',
@@ -268,15 +268,19 @@ function onEvents(events) {
       }
       case 'swing': audio.sfx('steal'); if (motion()) ui.shake = { until: ui.t + 0.3, dur: 0.3, amp: 6 }; ui.aim = null; break;
       case 'net': audio.sfx('hook'); ui.aim = null; toast(`${p} threw a net! It will move slowly for a while.`, 3.5); break;
-      case 'snap': audio.sfx('blocked'); burst(cx, cy, '#4caf50', 10); toast(`SNAP! ${p} walked into a plant and lost the rest of the turn.`, 3.5); break;
-      case 'plantGone': audio.sfx('bomb'); burst(cx, cy, '#4caf50', 12); toast('A snapping plant is gone!', 2.5); break;
+      case 'snap': audio.sfx('blocked'); burst(cx, cy, '#4caf50', 10); toast(`SNAP! ${p} walked into a plant: turn over, and no walking next turn. Punch plants with the glove (F) or bomb them.`, 4.5); break;
+      case 'monsterTangle': audio.sfx('blocked'); toast(`A WORM tangled ${p}! Just one step next walk.`, 4); break;
+      case 'monsterDazzle': audio.sfx('blocked'); toast(`A BUTTERFLY dazzled ${p} and blew them 2 squares away!`, 4); break;
+      case 'plantBite': audio.sfx('blocked'); burst(cx, cy, '#e53935', 12); if (motion()) ui.shake = { until: ui.t + 0.3, dur: 0.3, amp: 6 }; toast(`CHOMP! A plant bit ${game.players[e.player].name}! No walking next turn. Stay off the red spots!`, 4.5); break;
+      case 'plantHit': audio.sfx('steal'); burst(cx, cy, '#4caf50', 8); if (motion()) ui.shake = { until: ui.t + 0.3, dur: 0.3, amp: 5 }; toast(`${p} punched the plant! It shakes. Punch it ${e.left} more time${e.left === 1 ? '' : 's'}!`, 4); break;
+      case 'plantGone': audio.sfx('bomb'); burst(cx, cy, '#4caf50', 12); toast('A snapping plant is pulled out!', 2.5); break;
       case 'thiefAppears': audio.sfx('locked'); toast('A KEY THIEF sneaks in! Watch the red arrow.', 4.5); powerupTip('thief'); break;
       case 'thiefSteal': audio.sfx('steal'); if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 6 }; toast(e.from !== null && e.from !== undefined ? `The thief grabbed the key from ${game.players[e.from].name}! Chase it!` : 'The thief grabbed the loose key! Chase it!', 4.5); break;
       case 'thiefLeaves': toast('The thief got bored and dropped the key!', 3.5); break;
       case 'thiefHit': audio.sfx('thud'); toast(e.dropped ? 'The thief dropped the key! Grab it!' : 'The thief is dizzy!', 3.5); break;
       case 'monsterHit': audio.sfx('thud'); toast('The monster is dizzy for a while.', 3); break;
-      case 'monsterGrab': audio.sfx('blocked'); toast(`A grub grabbed ${p}! They cannot walk next turn.`, 4); break;
-      case 'monsterSwipe': audio.sfx('blocked'); toast(`A swiper swiped ${p}'s ${e.item}!`, 4); break;
+      case 'monsterGrab': audio.sfx('blocked'); toast(e.kind === 'dragon' || e.kind === 'beast' ? `The ${e.kind === 'dragon' ? 'DRAGON' : 'BIG BEAST'} grabbed ${p}! They cannot walk next turn.` : `A grub grabbed ${p}! They cannot walk next turn.`, 4); break;
+      case 'monsterSwipe': audio.sfx('blocked'); toast(e.kind === 'dragon' || e.kind === 'beast' ? `The ${e.kind === 'dragon' ? 'DRAGON' : 'BIG BEAST'} swiped ${p}'s ${e.item} AND grabbed them! No walking next turn.` : `A swiper swiped ${p}'s ${e.item}!`, 4); break;
       case 'guardianHit': audio.sfx('thud'); if (motion()) ui.shake = { until: ui.t + 0.4, dur: 0.4, amp: 8 }; toast('OUCH! The guardian needs one more hit on another turn.', 4); break;
       case 'guardianDown': audio.sfx('chest'); burst(cx, cy, '#ffd23f', 24); toast('The guardian is beaten! The chest can be opened.', 4); break;
       case 'guardianLeaves': toast('The guardian got bored and wandered off. The chest is free!', 4); break;
