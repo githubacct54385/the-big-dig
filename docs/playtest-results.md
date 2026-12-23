@@ -6,6 +6,14 @@ Rules tested: a turn is **move up to 2 steps, then dig where you stand** (or ste
 
 "Random" bots pick a random square they can reach and dig it, steal when next to the holder, use power-ups 30% of the time, and a key holder standing on a found chest opens it (and now and then walks to it). "Greedy" bots walk to visible chests and keys, chase the holder, bomb the densest row and use detectors, planning around boulders, mud and sinkholes. After 8 turns in a row with no dig a greedy bot wanders like a random one (a stalemate breaker). Both only use information a human could see.
 
+## Round 3 re-run (2026-12-23): teleport pads, traps, shield, crystal golem, one-punch plants
+`node scripts/playtest.js --games 400` passes with Monsters off and on: 0 stuck games, 0 endless chases, 0 broken protections, and 0 of 24,000 audited levels with an unreachable square (the audit now covers pads and traps too). Seat win rates sit within the usual noise for 400 games (a few rows land 3 to 5 points off, which the 10,000-game runs above do not show).
+What the bots found and what changed:
+- A trap or pad that was the only way into a corner left bots stuck. The generator now needs every square reachable without stopping on a trap or a pad, and bots only step on them when nothing else moves them closer.
+- A loose key lying on a pad could never be picked up (stepping on it zapped you away first). The pickup now happens before the zap.
+- A guardian level crowded with power-ups could end up with only one sword; a power-up now gives way so there are always enough swords.
+- Random bots dithered next to the chest for 40+ turns in rare games, so a random key holder now heads for a found chest 60% of the time instead of 40%.
+
 ## Level audit (every level of every board)
 12,000 levels (400 seeds x 10 levels x 2, 3 and 4 players), 101,200 hazard squares: **0 levels** with a square you cannot get to by walking turn after turn from every start pad, and 0 with the key, a chest or any loot under a boulder or sinkhole. The generator refuses any hazard that would wall off a corner (for example two sinkholes in a row can need a 3-step walk).
 

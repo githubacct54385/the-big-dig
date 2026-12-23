@@ -118,14 +118,10 @@ test('a bomb in its row and the glove next to it both clear a snapping plant', (
   const g = give(place(withTerrain(board(), 4, 2, 'plant'), 0, 3, 2), 0, { glove: 1 });
   const t = gloveTargets(g).find((x) => x.kind === 'plant');
   assert.deepEqual([t.x, t.y], [4, 2]);
-  const first = push(g, pushArg(t));
-  assert.equal(first.terrain[2 * 7 + 4], 'plant', 'one punch only shakes it');
-  assert.ok(first.events.some((e) => e.type === 'plantHit' && e.left === 1));
-  assert.equal(first.active, 1, 'the glove ends your turn');
-  const again = give({ ...first, active: 0 }, 0, { glove: 1 });
-  const done = push(again, pushArg(t));
-  assert.equal(done.terrain[2 * 7 + 4], null, 'the second punch pulls it out');
+  const done = push(g, pushArg(t));
+  assert.equal(done.terrain[2 * 7 + 4], null, 'one punch pulls it out');
   assert.ok(done.events.some((e) => e.type === 'plantGone'));
+  assert.equal(done.active, 1, 'the glove ends your turn');
   assert.equal(done.players[0].inv.glove, 0);
 });
 

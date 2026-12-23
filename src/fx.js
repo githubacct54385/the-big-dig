@@ -30,8 +30,9 @@ const POWERUP_MESSAGES = {
   grapple: { icon: 'grapple', tone: 'orange', title: 'You found a grappling hook!', sub: 'Press G to zip across or grab the key' },
   glove: { icon: 'glove', tone: 'orange', title: 'You found a push glove!', sub: 'Press F to shove what is next to you' },
   sword: { icon: 'sword', tone: 'orange', title: 'You found a sword!', sub: 'Press W next to a monster or guardian' },
-  bow: { icon: 'bow', tone: 'orange', title: 'You found a bow!', sub: 'Press A to shoot 3 squares in a line' },
-  armor: { icon: 'armor', tone: 'orange', title: 'You found armor!', sub: 'It blocks the next hit, then breaks' },
+  bow: { icon: 'bow', tone: 'orange', title: 'You found a bow!', sub: 'Press A, aim along a lit line, shoot!' },
+  armor: { icon: 'armor', tone: 'orange', title: 'You found armor!', sub: 'It blocks one hit by itself, then breaks' },
+  shield: { icon: 'shield', tone: 'orange', title: 'You found a shield!', sub: 'Holds the key thief off once' },
   net: { icon: 'net', tone: 'orange', title: 'You found a net!', sub: 'Press E to slow a thief or monster' },
 };
 

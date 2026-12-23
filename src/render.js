@@ -1,7 +1,7 @@
 // Drawing only. Reads a game state and shows it; never changes it.
 import { BIOMES } from './biomes.js';
 import { standings, placeOf, visibleKind, focus, routePath, gloveTargets, terrainAt, RULES } from './logic.js';
-import { actionState, turnPrompt, itemPrompt, itemUsable, guides, itemOrder, ITEM_INFO } from './ui.js';
+import { actionState, turnPrompt, itemPrompt, itemUsable, guides, itemOrder, ITEM_INFO, toolBadges, bowLanes } from './ui.js';
 import { ambientCritters, ambientPos, guardianActive, toolTargets, isNapping } from './critters.js';
 import { AVATARS, drawAvatar } from './avatars.js';
 import { clamp01, easeInOut, easeOutBack, descentText } from './fx.js';
@@ -26,12 +26,12 @@ export const BTN = {
   skip: { x: 1116, y: 653, w: 136, h: 52, label: 'SKIP', sub: 'P' },
 };
 // The five power-up slots on a player card (clickable on the active player's card).
-// With monsters on there are nine slots (sword, net, bow, armor too), so they wrap onto a second row.
+// With monsters on there are ten slots (sword, net, bow, armor, shield too), so they wrap onto a second row.
 export const itemRect = (i, j, n = 5) => {
   if (n <= 5) return { x: 24 + j * 58, y: 12 + i * 154 + 96, w: 56, h: 46 };
   // More than five slots wrap onto a second row (five to a row), so nothing is squeezed or cut off.
   const col = j % 5, row = Math.floor(j / 5);
-  return { x: 24 + col * 58, y: 12 + i * 154 + 92 + row * 30, w: 56, h: 28 };
+  return { x: 24 + col * 58, y: 12 + i * 154 + 88 + row * 29, w: 56, h: 27 };
 };
 export const hitBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
@@ -183,6 +183,8 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
     case 'shield':
       ctx.beginPath(); ctx.moveTo(0, -r * 0.8); ctx.lineTo(r * 0.7, -r * 0.5); ctx.lineTo(r * 0.6, r * 0.2); ctx.quadraticCurveTo(0, r * 0.95, 0, r * 0.95); ctx.quadraticCurveTo(0, r * 0.95, -r * 0.6, r * 0.2); ctx.lineTo(-r * 0.7, -r * 0.5); ctx.closePath();
       ctx.fillStyle = '#6aa7ff'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-r * 0.12, -r * 0.1, r * 0.2, 0, Math.PI * 2); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(r * 0.04, -r * 0.16, r * 0.4, r * 0.12); ctx.strokeRect(r * 0.04, -r * 0.16, r * 0.4, r * 0.12);
       break;
     case 'trophy':
       ctx.beginPath(); ctx.moveTo(-r * 0.55, -r * 0.7); ctx.lineTo(r * 0.55, -r * 0.7); ctx.quadraticCurveTo(r * 0.5, r * 0.2, 0, r * 0.25); ctx.quadraticCurveTo(-r * 0.5, r * 0.2, -r * 0.55, -r * 0.7); ctx.closePath();
@@ -287,6 +289,17 @@ export function drawIcon(ctx, kind, cx, cy, size, opts = {}) {
         ctx.beginPath(); ctx.moveTo(sx * r * 0.45, -r * 0.5); ctx.lineTo(sx * r * 0.7, -r * 0.95); ctx.lineTo(sx * r * 0.2, -r * 0.6); ctx.closePath(); ctx.fillStyle = '#3a0a5a'; ctx.fill(); ctx.stroke();
       }
       ctx.beginPath(); ctx.arc(0, r * 0.25, r * 0.35, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      break;
+    }
+    case 'golem': { // the crystal golem of the Crystal Mine: a big chunky body of ice-blue crystals
+      const gl = Math.sin((opts.t ?? 0) * 3) * r * 0.05;
+      ctx.fillStyle = '#7fe0ff';
+      for (const [cx2, cy2, hh] of [[-0.62, -0.1, 0.7], [0.62, -0.1, 0.7], [-0.3, -0.5, 0.8], [0.3, -0.5, 0.8]]) { ctx.beginPath(); ctx.moveTo(r * cx2, r * (cy2 - hh) + gl); ctx.lineTo(r * (cx2 + 0.22), r * cy2); ctx.lineTo(r * cx2, r * (cy2 + 0.3)); ctx.lineTo(r * (cx2 - 0.22), r * cy2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(-r * 0.7, r * 0.8); ctx.lineTo(-r * 0.85, -r * 0.05); ctx.lineTo(-r * 0.4, -r * 0.55); ctx.lineTo(r * 0.4, -r * 0.55); ctx.lineTo(r * 0.85, -r * 0.05); ctx.lineTo(r * 0.7, r * 0.8); ctx.closePath();
+      ctx.fillStyle = '#4ab4e8'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.55); ctx.lineTo(0, r * 0.2); ctx.lineTo(r * 0.4, -r * 0.55); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke(); ctx.strokeStyle = '#1a1a1a';
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.05, r * 0.17, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(sx * r * 0.28, -r * 0.03, r * 0.08, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
       break;
     }
     case 'worm': { // a fat pink worm with a wriggle
@@ -452,7 +465,7 @@ function drawTile(ctx, s, x, y, ui) {
     ig.addColorStop(0, 'rgba(0,0,0,0.45)'); ig.addColorStop(0.5, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(255,255,255,0.08)');
     ctx.fillStyle = ig; ctx.fill();
     ctx.globalAlpha = 0.5;
-    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
+    if (['coin', 'gem', 'detector', 'bomb', 'boots', 'grapple', 'glove', 'sword', 'net', 'bow', 'armor', 'shield', 'key', 'chest'].includes(t.kind)) drawIcon(ctx, t.kind === 'chest' ? 'chest' : t.kind, r.x + r.w / 2, r.y + r.h / 2, r.w * 0.5);
     else { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, 6, 0, Math.PI * 2); ctx.fill(); }
   } else {
     rr(ctx, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 14);
@@ -523,6 +536,22 @@ function drawTerrain(ctx, kind, r, plantHit = 0, clock = 0) {
     const wob = hit ? Math.sin((clock ?? 0) * 14) * 3 * u : 0;
     drawIcon(ctx, 'plant', cx + wob, cy - 6 * u, r.w * 0.72);
     text(ctx, hit ? 'PUNCH 1 MORE!' : 'SNAP!', cx, r.y + r.h - 11 * u, { size: hit ? 11 : 13, weight: 900, color: hit ? '#ffe14a' : '#fff', align: 'center', stroke: '#1b4d1e' });
+  } else if (kind === 'trap') {
+    // A trap tile: a plank with a hidden-spike look, red and yellow stripes. End your turn on it and you skip your next one.
+    rr(ctx, r.x + 12 * u, r.y + 24 * u, r.w - 24 * u, r.h - 48 * u, 8 * u); ctx.fillStyle = '#7a4b1e'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#2b1606'; ctx.stroke();
+    ctx.save(); rr(ctx, r.x + 12 * u, r.y + 24 * u, r.w - 24 * u, r.h - 48 * u, 8 * u); ctx.clip();
+    for (let k = -4; k < 8; k++) { ctx.beginPath(); ctx.moveTo(r.x + (k * 16) * u, r.y + 24 * u); ctx.lineTo(r.x + (k * 16 + 8) * u, r.y + 24 * u); ctx.lineTo(r.x + (k * 16 + 8 - 28) * u, r.y + r.h - 24 * u); ctx.lineTo(r.x + (k * 16 - 28) * u, r.y + r.h - 24 * u); ctx.closePath(); ctx.fillStyle = '#ffd23f'; ctx.fill(); }
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 20 * u); ctx.lineTo(cx + 9 * u, cy - 2 * u); ctx.lineTo(cx - 9 * u, cy - 2 * u); ctx.closePath(); ctx.fillStyle = '#e53935'; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, '!', cx, cy - 8 * u, { size: 13 * u * 1.1, weight: 900, color: '#fff', align: 'center' });
+    text(ctx, 'TRAP', cx, r.y + r.h - 11 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#2b1606' });
+  } else if (kind === 'pad') {
+    // A teleport pad: glowing cyan rings with a spiral. Its partner is joined to it by a dotted line.
+    const spin = (clock ?? 0) * 2;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(cx, cy + 4 * u, (36 - k * 10) * u, (22 - k * 6) * u, 0, 0, Math.PI * 2); ctx.fillStyle = ['rgba(60,40,140,0.9)', 'rgba(70,200,255,0.9)', 'rgba(220,250,255,0.95)'][k]; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#102a55'; ctx.stroke(); }
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { const a = spin + (k * Math.PI * 2) / 3; ctx.beginPath(); ctx.ellipse(cx, cy + 4 * u, 24 * u, 14 * u, 0, a, a + 1.1); ctx.stroke(); }
+    text(ctx, 'ZAP PAD', cx, r.y + r.h - 11 * u, { size: 12, weight: 900, color: '#fff', align: 'center', stroke: '#102a55' });
   } else if (kind === 'hole') {
     // A sinkhole: dark pit with rings and a no-stopping cross.
     for (let k = 3; k >= 0; k--) {
@@ -534,6 +563,35 @@ function drawTerrain(ctx, kind, r, plantHit = 0, clock = 0) {
     text(ctx, 'HOLE', cx, r.y + r.h - 12 * u, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
   }
   ctx.restore();
+}
+
+// A dotted line between the two teleport pads, so it is plain which pad leads where.
+function drawPadLink(ctx, s, ui) {
+  if (!s.terrain) return;
+  const pads = [];
+  s.terrain.forEach((t, i) => { if (t === 'pad') pads.push({ x: i % s.cols, y: Math.floor(i / s.cols) }); });
+  if (pads.length !== 2) return;
+  const a = centerOf(s, pads[0].x, pads[0].y), b = centerOf(s, pads[1].x, pads[1].y);
+  ctx.save(); ctx.setLineDash([3, 12]); ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(120,225,255,0.75)';
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+}
+
+// "F" / "A" / "W" / "E" / "G" chips on the things your power-ups can reach right now: use this on that.
+function drawToolBadges(ctx, s, ui) {
+  const seen = new Set();
+  for (const b of toolBadges(s)) {
+    const r = tileRect(s, b.x, b.y);
+    const k = `${b.x},${b.y}`;
+    const n = [...seen].filter((q) => q.startsWith(k)).length;
+    seen.add(`${k},${b.key}`);
+    const cx = r.x + r.w - 16 - n * 26, cy = r.y + 16;
+    const pulse = 1 + 0.08 * Math.sin(ui.t * 7);
+    ctx.save();
+    ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(cx, cy, 14 * pulse, 0, Math.PI * 2); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
+    ctx.restore();
+    text(ctx, b.key, cx, cy + 1, { size: 16, weight: 900, color: '#111', align: 'center' });
+  }
 }
 
 const centerOf = (s, x, y) => { const r = tileRect(s, x, y); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
@@ -693,7 +751,7 @@ function drawCritters(ctx, s, ui) {
     const r = tileRect(s, m.x, m.y);
     if (m.plan) telegraph(m, m.plan, '#c58bff', 'NEXT');
     drawIcon(ctx, m.kind, r.x + r.w / 2, r.y + r.h / 2 - 6, T * 0.62, { t: ui.t });
-    tag(r, isNapping(s) ? 'zZ NAPPING' : m.stun > 0 ? 'zZ DIZZY' : m.slow > 0 ? 'NETTED' : m.kind === 'grub' ? 'GRUB' : m.kind === 'worm' ? 'WORM' : m.kind === 'butterfly' ? 'BUTTERFLY' : m.kind === 'dragon' ? 'DRAGON' : m.kind === 'beast' ? 'BIG BEAST' : 'SWIPER', '#e3c8ff');
+    tag(r, isNapping(s) ? 'zZ NAPPING' : m.stun > 0 ? 'zZ DIZZY' : m.slow > 0 ? 'NETTED' : m.kind === 'grub' ? 'GRUB' : m.kind === 'worm' ? 'WORM' : m.kind === 'butterfly' ? 'BUTTERFLY' : m.kind === 'dragon' ? 'DRAGON' : m.kind === 'beast' ? 'BIG BEAST' : m.kind === 'golem' ? 'CRYSTAL GOLEM' : 'SWIPER', '#e3c8ff');
   }
   const th = s.thief;
   if (th) {
@@ -704,7 +762,28 @@ function drawCritters(ctx, s, ui) {
     tag(r, th.stun > 0 ? 'zZ DIZZY' : th.carrying ? 'GOT THE KEY!' : th.slow > 0 ? 'NETTED' : 'KEY THIEF', '#ff9a8a');
   }
   // While aiming the sword, ring everything it can hit.
-  if (ui.aim === 'sword' || ui.aim === 'net' || ui.aim === 'bow') {
+  if (ui.aim === 'bow') {
+    // Like the hook: every line the arrow can fly along is lit up, and the thing it would hit is ringed.
+    for (const lane of bowLanes(s)) {
+      lane.squares.forEach((q) => {
+        const r = tileRect(s, q.x, q.y);
+        rr(ctx, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 12); ctx.fillStyle = lane.hit ? 'rgba(255,225,74,0.28)' : 'rgba(255,255,255,0.12)'; ctx.fill();
+        ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 3; ctx.strokeStyle = lane.hit ? '#ffe14a' : 'rgba(255,255,255,0.55)'; ctx.stroke(); ctx.restore();
+      });
+    }
+    const hv = ui.hoverTile;
+    const here = s.players[s.active].pos;
+    for (const g of toolTargets(s, 'bow')) {
+      const r = tileRect(s, g.x, g.y);
+      rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.3)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
+      text(ctx, 'SHOOT!', r.x + r.w / 2, r.y + 14, { size: 13, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
+      if (hv && hv.x === g.x && hv.y === g.y) {
+        const a = centerOf(s, here.x, here.y), b = centerOf(s, g.x, g.y);
+        ctx.save(); ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+        drawIcon(ctx, 'bow', a.x, a.y, T * 0.6);
+      }
+    }
+  } else if (ui.aim === 'sword' || ui.aim === 'net') {
     for (const g of toolTargets(s, ui.aim)) {
       const r = tileRect(s, g.x, g.y);
       rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 14); ctx.fillStyle = 'rgba(255,60,60,0.3)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#ff3b30'; ctx.stroke();
@@ -764,8 +843,10 @@ function drawBoard(ctx, s, ui) {
   ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x0 - 14, top - 14, x1 - x0 + 28, s.rows * T + 28, 26); ctx.stroke();
   for (let y = 0; y < s.rows; y++) for (let x = 0; x < s.cols; x++) drawTile(ctx, s, x, y, ui);
 
+  drawPadLink(ctx, s, ui);
   if (s.phase === 'playing' && !ui.anim) drawGuides(ctx, s, ui);
   drawCritters(ctx, s, ui);
+  if (s.phase === 'playing' && !ui.anim && !ui.aim) drawToolBadges(ctx, s, ui);
 
   // Player markers: avatar plus a shape (so color is never the only clue).
   s.players.forEach((p, i) => {
@@ -777,6 +858,12 @@ function drawBoard(ctx, s, ui) {
       const r = tileRect(s, p.pos.x, p.pos.y);
       drawIcon(ctx, 'key', r.x + 20, r.y + 20, 28);
       if (s.protect > 0) drawIcon(ctx, 'shield', r.x + r.w - 20, r.y + 20, 26);
+    }
+    // Armor and a shield show on the board too, so everybody can see who is protected.
+    if (s.cfg.critters && p.pos) {
+      const r = tileRect(s, p.pos.x, p.pos.y);
+      const worn = ['armor', 'shield'].filter((k) => p.inv[k] > 0);
+      worn.forEach((k, n) => { drawIcon(ctx, k, r.x + 18 + n * 24, r.y + r.h - 18, 24); });
     }
   });
 
@@ -790,7 +877,7 @@ function drawBoard(ctx, s, ui) {
   }
   // Dizzy players (pushed or bombed) cannot walk on their next turn: stars circle over their head.
   s.players.forEach((p, i) => {
-    if (!p.stunned || !p.pos) return;
+    if ((!p.stunned && !p.skip) || !p.pos) return;
     const r = tileRect(s, p.pos.x, p.pos.y);
     const m = markerPoint(s, i, ui);
     const hx = m.x - 2, hy = m.y - 6 - T * 0.17 - 8; // just above the avatar's head
@@ -803,7 +890,7 @@ function drawBoard(ctx, s, ui) {
     const bob = Math.sin(ui.t * 5) * 3;
     text(ctx, 'zZ', hx + T * 0.28, hy - 14 + bob, { size: 17, weight: 900, color: '#fff', align: 'center', stroke: '#000' });
     ctx.restore();
-    text(ctx, 'STUNNED', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
+    text(ctx, p.skip ? 'SKIPS A TURN' : 'NO WALKING', r.x + r.w / 2, r.y + r.h - 12, { size: 13, weight: 900, color: '#ffe14a', align: 'center', stroke: '#000' });
   });
   // Aiming the glove: ring every player in reach.
   if (ui.aim === 'glove' && s.phase === 'playing') {
@@ -918,10 +1005,10 @@ function drawCard(ctx, s, i, x, y, w, h, ui) {
     ctx.globalAlpha = 1;
   });
   if (s.holder === i && s.phase === 'playing') {
-    rr(ctx, x + w - 122, y + 71, 110, 24, 8); ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fill();
-    drawIcon(ctx, 'key', x + w - 108, y + 83, 20);
-    text(ctx, 'HAS KEY', x + w - 94, y + 83, { size: 13, color: '#ffd23f' });
-    if (s.protect > 0) drawIcon(ctx, 'shield', x + w - 24, y + 83, 20);
+    rr(ctx, x + w - 122, y + 67, 110, 19, 8); ctx.fillStyle = 'rgba(255,210,63,0.25)'; ctx.fill();
+    drawIcon(ctx, 'key', x + w - 108, y + 76.5, 16);
+    text(ctx, 'HAS KEY', x + w - 96, y + 76.5, { size: 12, color: '#ffd23f' });
+    if (s.protect > 0) drawIcon(ctx, 'shield', x + w - 24, y + 76.5, 16);
   }
 }
 
@@ -977,17 +1064,18 @@ function drawBanner(ctx, s, ui) {
   ctx.lineWidth = 18; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 30;
   ctx.strokeRect(9, 9, W - 18, H - 18);
   ctx.restore();
-  const w = 560, h = prev ? 112 : 84;
-  const x = 340 + (W - 340 - w) / 2, y = 250 - (1 - slide) * 60;
+  // A slim strip along the very top, over the level bar (never over the squares you want to move to).
+  const w = 560, h = prev ? 76 : 50;
+  const x = 340 + (W - 340 - w) / 2, y = 6 - (1 - slide) * 60;
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, slide));
-  rr(ctx, x, y + 6, w, h, 30); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
-  rr(ctx, x, y, w, h, 30); ctx.fillStyle = color; ctx.fill();
-  ctx.lineWidth = 5; ctx.strokeStyle = '#111'; ctx.stroke();
-  const cy = prev ? y + 70 : y + h / 2;
-  drawAvatar(ctx, p.avatar, x + 52, cy, 32);
-  if (prev) text(ctx, fit(ctx, `${prev.name}'s turn is over`, w - 40, 18, 700), x + w / 2, y + 22, { size: 18, weight: 700, color: '#111', align: 'center' });
-  text(ctx, fit(ctx, `NOW: ${p.name}'s turn!`, w - 120, 36, 900), x + 100, cy + 1, { size: 36, weight: 900, color: '#111' });
+  rr(ctx, x, y + 5, w, h, 24); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  rr(ctx, x, y, w, h, 24); ctx.fillStyle = color; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#111'; ctx.stroke();
+  const cy = prev ? y + 50 : y + h / 2;
+  drawAvatar(ctx, p.avatar, x + 36, cy, 20);
+  if (prev) text(ctx, fit(ctx, `${prev.name}'s turn is over`, w - 40, 15, 700), x + w / 2, y + 16, { size: 15, weight: 700, color: '#111', align: 'center' });
+  text(ctx, fit(ctx, `NOW: ${p.name}'s turn!`, w - 90, 28, 900), x + 70, cy + 1, { size: 28, weight: 900, color: '#111' });
   ctx.restore();
 }
 
@@ -1055,6 +1143,15 @@ function drawFx(ctx, s, ui) {
       ctx.strokeStyle = '#c8a05a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(f.from.x, f.from.y); ctx.lineTo(x, y); ctx.stroke();
       drawIcon(ctx, 'grapple', x, y, 54);
+    } else if (f.type === 'arrow') {
+      // An arrow flies from the bow to what it hits, then pops.
+      const q = easeInOut(clamp01(p * 1.5)), x = f.from.x + (f.to.x - f.from.x) * q, y = f.from.y + (f.to.y - f.from.y) * q;
+      const ang = Math.atan2(f.to.y - f.from.y, f.to.x - f.from.x);
+      ctx.globalAlpha = 1 - clamp01((p - 0.7) / 0.3);
+      ctx.translate(x, y); ctx.rotate(ang);
+      ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(22, 0); ctx.stroke();
+      ctx.fillStyle = '#d6dde6'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(18, -9); ctx.lineTo(18, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-44, -8); ctx.lineTo(-26, -1); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-44, 8); ctx.lineTo(-26, 1); ctx.closePath(); ctx.fill();
     } else if (f.type === 'fly') {
       const q = easeInOut(p), x = f.from.x + (f.to.x - f.from.x) * q, y = f.from.y + (f.to.y - f.from.y) * q - Math.sin(q * Math.PI) * 90;
       ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 20;
@@ -1085,7 +1182,7 @@ function drawActionBar(ctx, s, ui) {
   const aim = ui.aim === 'grapple';
   const pr = ui.aim === 'glove' ? { title: 'Who or what do you punch?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : ui.aim === 'sword' ? { title: 'Where do you swing?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
-    : ui.aim === 'bow' ? { title: 'Where do you shoot?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
+    : ui.aim === 'bow' ? { title: 'Aim the bow!', sub: 'Click a red target or press an arrow. Esc cancels.' }
     : ui.aim === 'net' ? { title: 'Where do you throw the net?', sub: 'Click it, or press an arrow toward it. Esc cancels.' }
     : aim ? { title: 'Throw the hook!', sub: 'Click a lit square in a straight line, or press an arrow. Esc cancels.' } : turnPrompt(s);
   text(ctx, fit(ctx, pr.title, 380, 22, 800), x + 16, y + 21, { size: 22, weight: 800, color: '#ffe14a' });

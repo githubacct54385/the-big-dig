@@ -166,6 +166,25 @@ const DIAGRAMS = {
     drawIcon(ctx, 'thief', x0 + 3.5 * 90, y + 45, 60);
     label(ctx, 'Slow: it moves every other round', o.x + o.w / 2, y + 90 + 28, { size: 21 });
   },
+  extras(ctx, o) {
+    const s = 84, x0 = o.x + 35;
+    label(ctx, 'ZAP!', o.x + o.w / 2, o.y + 24, { size: 30, color: GOLD });
+    let y = o.y + 56;
+    for (let i = 0; i < 5; i++) tile(ctx, x0 + i * s, y, s, i === 0 ? 'dug' : 'dirt');
+    drawTerrain(ctx, 'pad', { x: x0 + s, y, w: s, h: s }); drawTerrain(ctx, 'pad', { x: x0 + 4 * s, y, w: s, h: s });
+    mark(ctx, 0, x0, y, s);
+    arrow(ctx, x0 + s * 0.7, y + 6, x0 + 1.3 * s, y + 6, { color: GOLD, lw: 5 });
+    arrow(ctx, x0 + 1.5 * s, y + s + 2, x0 + 4.5 * s, y + s + 2, { color: '#7fe0ff', curve: 40, dash: true, lw: 5 });
+    label(ctx, 'Step on one, pop out of the other', o.x + o.w / 2, y + s + 34, { size: 21 });
+    label(ctx, 'TRAP', o.x + o.w / 2, o.y + 230, { size: 28, color: GOLD });
+    y = o.y + 262;
+    for (let i = 0; i < 4; i++) tile(ctx, x0 + i * s, y, s, i === 0 ? 'dug' : 'dirt');
+    drawTerrain(ctx, 'trap', { x: x0 + 2 * s, y, w: s, h: s });
+    mark(ctx, 0, x0, y, s); arrow(ctx, x0 + s * 0.7, y + 8, x0 + 2.4 * s, y + 8, { color: '#fff', curve: 26, lw: 5 });
+    label(ctx, 'Walk over: fine. END your turn on it:', o.x + o.w / 2, y + s + 26, { size: 20 });
+    label(ctx, 'you skip your next turn.', o.x + o.w / 2, y + s + 52, { size: 20 });
+    drawIcon(ctx, 'shield', o.x + o.w - 60, o.y + 238, 60);
+  },
   plants(ctx, o) {
     const s = 84, x0 = o.x + 35;
     label(ctx, 'SNAP!', o.x + o.w / 2, o.y + 24, { size: 30, color: GOLD });

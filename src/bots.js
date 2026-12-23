@@ -3,7 +3,7 @@
 // A bot call plays one whole turn: move, maybe power-ups, then dig, steal or pass.
 import {
   moveTo, dig, steal, pass, useItem, grapple, grappleTargets, digSquares, stealSpots, canDigHere,
-  canStealFrom, reachable, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, pushArg, swing, shoot, throwNet, RULES,
+  canStealFrom, reachable, terrainAt, visibleKind, canDigTile, walkDistance, turnDistance, gloveTargets, push, pushArg, swing, shoot, throwNet, RULES,
 } from './logic.js';
 import { toolTargets, guardianActive } from './critters.js';
 
@@ -28,12 +28,19 @@ function approach(cur, target) {
   const td = turnDistance(cur, target);
   const dd = (r) => (td.get(r.y * cur.cols + r.x) ?? 99) * 100 + (wd.get(r.y * cur.cols + r.x) ?? 99);
   const own = dd(here);
-  const opts = reachable(cur).filter((r) => r.x !== here.x || r.y !== here.y);
-  opts.sort((a, b) => dd(a) - dd(b) || a.cost - b.cost);
-  let best = opts[0] && dd(opts[0]) < own ? opts[0] : null;
-  if (!best) {
-    const ties = opts.filter((r) => dd(r) === own);
-    if (ties.length) best = ties[cur.turn % ties.length];
+  // Bots keep off trap tiles (they would lose a turn) and teleport pads (they do not plan around the jump), unless that is the only
+  // way forward (then they take the pad or trap, like a child would).
+  const special = (r) => ['trap', 'pad'].includes(terrainAt(cur, r.x, r.y)) && !(r.x === target.x && r.y === target.y);
+  const all = reachable(cur).filter((r) => r.x !== here.x || r.y !== here.y);
+  let best = null;
+  for (const opts of [all.filter((r) => !special(r)), all]) {
+    opts.sort((a, b) => dd(a) - dd(b) || a.cost - b.cost);
+    best = opts[0] && dd(opts[0]) < own ? opts[0] : null;
+    if (!best) {
+      const ties = opts.filter((r) => dd(r) === own);
+      if (ties.length) best = ties[cur.turn % ties.length];
+    }
+    if (best) break;
   }
   let next = cur;
   if (best) next = moveTo(cur, best.x, best.y);
@@ -91,7 +98,7 @@ function randomTurn(s, rng) {
     if (chest.length) {
       const here = cur.players[me].pos;
       if (chest[0].x === here.x && chest[0].y === here.y && canDigHere(cur)) return dig(cur);
-      if (rng.next() < 0.4) return approach(cur, chest[0]);
+      if (rng.next() < 0.6) return approach(cur, chest[0]);
     }
   }
   if (cur.looseKey && cur.holder === null && rng.next() < 0.5) return approach(cur, cur.looseKey);

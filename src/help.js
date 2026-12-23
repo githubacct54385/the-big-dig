@@ -22,7 +22,7 @@ export const PAGES = [
       { icon: 'coin', head: 'Coin', lines: [`Worth ${RULES.coinValue} point.`] },
       { icon: 'gem', head: 'Gem', lines: [`Worth ${RULES.gemValue} points!`] },
       { icon: 'sand', head: 'Sand', lines: ['Just sand. Try again next turn!'] },
-      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove,', 'sword, net, bow, armor. Keep them', 'and use them when you want to.'] },
+      { icon: 'grapple', head: 'Power-ups', lines: ['Detector, bomb, boots, hook, glove,', 'sword, net, bow, armor, shield. Keep', 'them and use them when you want to.'] },
     ],
   },
   {
@@ -69,7 +69,7 @@ export const PAGES = [
     rows: [
       { icon: 'glove', head: 'Glove (F): PUSH!', lines: [`Next to a player? Shove them ${RULES.gloveShove} squares`, 'away. It ends your turn.'] },
       { icon: 'key', head: 'Key falls out!', lines: ['If the key holder is not safe, the', 'key drops where they stood. Walk', 'onto it to pick it up!'] },
-      { badge: 'zZ', head: 'Dizzy!', lines: ['Stars spin over a pushed or bombed', 'player: no walking next turn, dig only.'] },
+      { badge: 'zZ', head: 'Dizzy!', lines: ['Stars spin over a pushed or bombed', 'player. The screen says why: no', 'walking next turn, dig only.'] },
       { badge: '=', head: 'Chests are shared', lines: ['The key holder can stand on a chest', 'even if a rival is on it.'] },
     ],
   },
@@ -78,8 +78,8 @@ export const PAGES = [
     rows: [
       { icon: 'sword', head: 'Sword (W): one swing', lines: ['Hit a thief, monster or guardian next', `to you. Ends your turn. Dizzy ${C.monsterStun} rounds.`] },
       { icon: 'net', head: 'Net (E): SLOW!', lines: [`Throw it up to ${C.netReach} squares away. It moves`, `every other round for ${C.netSlow} rounds. Free!`] },
-      { icon: 'bow', head: 'Bow (A): an arrow', lines: [`Shoots a critter or plant up to ${C.bowReach}`, 'squares away in a straight line.'] },
-      { icon: 'armor', head: 'Armor: one free hit', lines: ['It blocks the next grab, bite or snap,', 'then it breaks. Nothing to press.'] },
+      { icon: 'bow', head: 'Bow (A): aim, shoot!', lines: [`Press A: lit lines show ${C.bowReach} squares.`, 'Click a red target or press an arrow.', 'Plants pop out. Critters get scared.'] },
+      { icon: 'armor', head: 'Armor: one free hit', lines: ['Shows on your square. It blocks the', 'next grab, bite or push, then breaks.'] },
     ],
   },
   {
@@ -92,12 +92,20 @@ export const PAGES = [
     ],
   },
   {
+    id: 'extras', title: 'Teleport pads, traps and shields', diagram: 'extras',
+    rows: [
+      { terrain: 'pad', head: 'ZAP PAD', lines: ['End a move on one and ZAP! You', 'pop out on its partner pad.', 'Your steps left are still yours.'] },
+      { terrain: 'trap', head: 'TRAP', lines: ['Walk over it freely, but END your', 'turn on it and you skip your NEXT', 'turn. Nothing can be dug on it.'] },
+      { icon: 'shield', head: 'Shield (monsters on)', lines: ['Hold the key with a shield and the', 'key thief bounces off, once.', 'Nothing to press.'] },
+    ],
+  },
+  {
     id: 'plants', title: 'Snapping plants (monsters on)', diagram: 'plants',
     rows: [
-      { icon: 'plant', head: 'Snapping plant', lines: ['Step on it and SNAP! Your turn is over', 'and you cannot walk next turn.', 'You can still dig. Nothing is lost.'] },
-      { badge: '!', head: 'It bites!', lines: ['Red BITE! squares next to it show', 'where it bites. Stand elsewhere!'] },
-      { icon: 'bomb', head: 'Bomb it', lines: ['A bomb in its row blows it away.'] },
-      { icon: 'glove', head: 'Glove it', lines: ['Stand next to it and press F.', 'Two punches pull it out of the ground.'] },
+      { icon: 'plant', head: 'Snapping plant', lines: ['Step on it and SNAP! Your turn is', 'over. Nothing is lost, and you', 'walk as normal next turn.'] },
+      { badge: '!', head: 'It bites!', lines: ['Red BITE! squares show where it', 'bites: no walking next turn. It', 'cannot bite you twice in a row.'] },
+      { icon: 'bomb', head: 'Bomb or arrow', lines: ['A bomb in its row blows it away.', 'So does one arrow (A, 3 squares).'] },
+      { icon: 'glove', head: 'Glove it', lines: ['Stand next to it and press F.', `${C.plantHits === 1 ? 'One punch pulls' : C.plantHits + ' punches pull'} it out of the ground.`] },
     ],
   },
   {
@@ -106,7 +114,7 @@ export const PAGES = [
       { icon: 'thief', head: 'The key thief', lines: ['When the key is out it dashes in,', `${C.thiefDash} squares a round. A red arrow shows`, 'where it will be next round.'] },
       { icon: 'key', head: 'It grabs the key', lines: ['From a holder who is not safe, or', 'a loose key. Then it runs away.'] },
       { badge: 'T', head: 'Take it back!', lines: ['Stand next to it, press STEAL (T).', 'It is free, and then you are safe.'] },
-      { badge: '!', head: 'Or make it drop it', lines: ['Sword, glove, bomb or hook work.', `It gives up after ${C.thiefHold} rounds.`] },
+      { badge: '!', head: 'Or make it drop it', lines: ['Sword, glove, bomb or hook work.', `It gives up after ${C.thiefHold} rounds.`, 'A SHIELD stops its first grab.'] },
     ],
   },
   {
@@ -114,7 +122,7 @@ export const PAGES = [
     rows: [
       { icon: 'grub', head: 'Grub or worm', lines: ['A grub grabs: no walking next turn.', 'A worm tangles: only 1 step.'] },
       { icon: 'swiper', head: 'Swiper or butterfly', lines: ['A swiper swipes a power-up.', 'A butterfly blows you 2 squares.'] },
-      { icon: 'dragon', head: 'Dragon / Big beast', lines: ['The last level has a big one.', 'It grabs you AND swipes a power-up.'] },
+      { icon: 'dragon', head: 'Dragon, golem, beast', lines: ['The last level has a big one.', 'It grabs you AND swipes a power-up.'] },
       { icon: 'guardian', head: 'Guardian', lines: ['Sleeps on the locked chest. Hit it', `${C.guardianHits} times (sword W), on different`, 'turns. A bomb is a hit too.'] },
     ],
   },
@@ -131,9 +139,10 @@ export const TIPS = {
   grapple: { page: 'hook', lines: ['Press G, then pick a lit square.', `ZIP up to ${RULES.grappleSelf} squares in a line,`, `or GRAB the key from a player`, `up to ${RULES.grappleGrab} squares away!`] },
   sword: { page: 'swordnet', lines: ['Press W next to a monster, the', 'key thief or a sleeping guardian.', 'Monsters get scared and dizzy.', `A guardian needs ${C.guardianHits} hits!`] },
   net: { page: 'swordnet', lines: ['Press E when a thief or monster', `is ${C.netReach} squares away or closer.`, 'It slows right down for a while.'] },
-  bow: { page: 'swordnet', lines: ['Press A to shoot a critter or plant', `up to ${C.bowReach} squares away, in a line.`, 'Monsters get scared. Ends your turn.'] },
-  armor: { page: 'swordnet', lines: ['Keep it! It blocks the next grab,', 'bite or snap, then it breaks.', 'Nothing to press.'] },
-  plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! Your turn is', 'over and you cannot walk next turn.', 'Walk around it, bomb it, or', 'punch it twice with the glove (F).'] },
+  bow: { page: 'swordnet', lines: ['Press A, then aim: lit lines are', `${C.bowReach} squares long. Click a red`, 'target or press an arrow. Ends turn.'] },
+  armor: { page: 'swordnet', lines: ['Keep it! It blocks the next grab,', 'bite or push, then it breaks.', 'It shows on your square.'] },
+  shield: { page: 'extras', lines: ['Keep it while you hold the key!', 'The key thief bounces off it once,', 'then the shield breaks.'] },
+  plant: { page: 'plants', icon: 'plant', title: 'Look out! Snapping plants!', lines: ['Step on one and SNAP! Your turn is', 'over. Stay off the red BITE! spots.', 'Walk around it, bomb it, shoot it', `(A), or punch it with the glove (F).`] },
   thief: { page: 'thief', icon: 'thief', title: 'The key thief is here!', lines: ['It wants the key! The red arrow', 'shows where it goes next.', 'If it grabs it, stand next to it', 'and press T to take it back.'] },
   monster: { page: 'monsters', icon: 'grub', title: 'A monster is roaming!', lines: ['It moves after all the players.', 'The purple arrow shows its step.', 'A grab costs you a turn of walking,', 'a swipe costs one power-up.'] },
   guardian: { page: 'monsters', icon: 'guardian', title: 'A guardian sleeps here!', lines: ['The locked chest has a guardian.', `Hit it ${C.guardianHits} times with swords (W)`, 'on different turns, or bomb it.'] },
