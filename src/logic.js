@@ -23,6 +23,8 @@ export const RULES = {
   gemValue: 5,
   lockedChestValue: 12,
   plainChestValue: 4,
+  plainChestDigs: [2, 3], // the unlocked chest is buried deep: it takes this many digs (min, max) to get out
+  keyMinFromChest: 3, // the key is hidden at least this many squares (no diagonals) from the locked chest and its guardian
   stealProtectTurns: 2, // the new holder's own next 2 turns
   holderSlow: 0, // steps the key holder loses each turn (0 = off; a knob for the playtests)
   gloveShove: 2, // the push glove shoves a player this many squares
@@ -147,12 +149,20 @@ export function generateLevel(seed, levelIndex, biome, playerCount = 2, hazards 
   const n = cols * rows;
   const starts = new Set(startPositions(cols, rows, playerCount).map((p) => p.y * cols + p.x));
   const order = rng.shuffle([...Array(n).keys()].filter((i) => !starts.has(i)));
+  // Never hide the key beside the locked chest (where the guardian sleeps): trade places with the first square far enough off.
+  const xy = (i) => ({ x: i % cols, y: Math.floor(i / cols) });
+  if (manhattan(xy(order[0]), xy(order[1])) < RULES.keyMinFromChest) {
+    const k = order.findIndex((i, at) => at > 2 && manhattan(xy(i), xy(order[1])) >= RULES.keyMinFromChest);
+    [order[0], order[k]] = [order[k], order[0]];
+  }
   const tiles = new Array(n);
   const mk = (kind, extra) => ({ kind, dug: false, revealed: false, ...extra });
   for (const i of starts) tiles[i] = { kind: 'sand', dug: true, revealed: true };
   tiles[order[0]] = mk('key');
   tiles[order[1]] = mk('chest', { locked: true, value: RULES.lockedChestValue });
-  tiles[order[2]] = mk('chest', { locked: false, value: RULES.plainChestValue });
+  const [minDigs, maxDigs] = RULES.plainChestDigs;
+  const digs = minDigs + makeRng(mixSeed(seed, levelIndex + 1, 0xd165)).int(maxDigs - minDigs + 1);
+  tiles[order[2]] = mk('chest', { locked: false, value: RULES.plainChestValue, digsLeft: digs });
   const kinds = Object.keys(weights);
   const total = kinds.reduce((a, k) => a + weights[k], 0);
   for (let i = 3; i < order.length; i++) {
@@ -731,6 +741,13 @@ export function dig(s) {
   ns.players = setPlayer(ns, me, (p) => { p.stats.digs += 1; });
 
   if (t.kind === 'chest') {
+    if (!t.locked && t.digsLeft > 1) {
+      // The unlocked chest is buried deep: this dig brings it closer. The work stays in the ground for whoever digs next.
+      const left = t.digsLeft - 1;
+      ns.tiles = setTile(ns, i, { revealed: true, digsLeft: left });
+      ns.events = [{ type: 'dig', player: me, x, y }, { type: 'chestDig', player: me, x, y, left }];
+      return endTurn(ns, false);
+    }
     if (t.locked && (s.holder !== me || !t.revealed)) {
       // Found a locked chest without the key: it is revealed, the dig is spent.
       ns.tiles = setTile(ns, i, { revealed: true });

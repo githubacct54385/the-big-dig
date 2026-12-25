@@ -87,6 +87,8 @@ export function turnPrompt(s) {
   if (a.steal.enabled && s.thief && s.thief.carrying) return { title: 'Take the key back from the thief!', sub: 'Press T or click Steal. It is free.' };
   if (a.steal.enabled && a.dig.enabled) return { title: 'Dig here, or steal the key!', sub: `${steps}. Space digs. T steals.` };
   if (a.steal.enabled) return { title: 'You can STEAL the key!', sub: 'Press T or click Steal.' };
+  const under = s.tiles[pos.y * s.cols + pos.x];
+  if (a.dig.enabled && under.kind === 'chest' && !under.locked && under.revealed) return { title: 'Keep digging the chest!', sub: `${plural(under.digsLeft, 'more dig')} to go. Press Space or click Dig here.` };
   if (a.dig.enabled) return { title: 'Dig where you stand!', sub: `${steps}. Press Space or click Dig here.` };
   const standing = s.tiles[s.players[s.active].pos.y * s.cols + s.players[s.active].pos.x];
   const here = s.players[s.active].pos;

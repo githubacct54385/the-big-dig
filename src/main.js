@@ -244,6 +244,7 @@ function onEvents(events) {
       case 'sand': audio.sfx('sand'); showFound(e); break;
       case 'powerup': audio.sfx('powerup'); burst(cx, cy, '#ff9f1c', 12); showFound(e); if (e.item === 'armor' || e.item === 'shield') toast(e.item === 'armor' ? 'ARMOR: blocks the next grab, bite or push, then breaks. Nothing to press!' : 'SHIELD: stops the key thief once if you hold the key. Nothing to press!', 5); powerupTip(e.item); break;
       case 'locked': audio.sfx('locked'); showFound(e); break;
+      case 'chestDig': audio.sfx('thud'); burst(cx, cy, '#d9c08a', 10); showFound(e); break;
       case 'steal': {
         audio.sfx('steal');
         ui.aim = null;

@@ -33,14 +33,12 @@ function approach(cur, target) {
   const special = (r) => ['trap', 'pad'].includes(terrainAt(cur, r.x, r.y)) && !(r.x === target.x && r.y === target.y);
   const all = reachable(cur).filter((r) => r.x !== here.x || r.y !== here.y);
   let best = null;
-  for (const opts of [all.filter((r) => !special(r)), all]) {
-    opts.sort((a, b) => dd(a) - dd(b) || a.cost - b.cost);
-    best = opts[0] && dd(opts[0]) < own ? opts[0] : null;
-    if (!best) {
-      const ties = opts.filter((r) => dd(r) === own);
-      if (ties.length) best = ties[cur.turn % ties.length];
-    }
-    if (best) break;
+  // First anything that gets closer (keeping off traps and pads if possible); only then a sideways shuffle.
+  const pools = [all.filter((r) => !special(r)), all].map((opts) => opts.sort((a, b) => dd(a) - dd(b) || a.cost - b.cost));
+  for (const opts of pools) if (!best && opts[0] && dd(opts[0]) < own) best = opts[0];
+  for (const opts of pools) {
+    const ties = opts.filter((r) => dd(r) === own);
+    if (!best && ties.length) best = ties[cur.turn % ties.length];
   }
   let next = cur;
   if (best) next = moveTo(cur, best.x, best.y);
@@ -90,6 +88,9 @@ function randomTurn(s, rng) {
       if (turnOver(cur, me)) return cur;
     }
   }
+  // Anybody standing on a half-dug chest keeps digging it (a child would).
+  const at = cur.players[me].pos;
+  if (visibleKind(cur.tiles[at.y * cur.cols + at.x]) === 'chest' && canDigHere(cur)) return dig(cur);
   // A key holder who stands on the found chest opens it (a child would). And now and then
   // they wander over to it: the chest needs a still turn, so they must arrive first.
   if (cur.holder === me) {
@@ -98,7 +99,8 @@ function randomTurn(s, rng) {
     if (chest.length) {
       const here = cur.players[me].pos;
       if (chest[0].x === here.x && chest[0].y === here.y && canDigHere(cur)) return dig(cur);
-      if (rng.next() < 0.6) return approach(cur, chest[0]);
+      // After a long stretch with no dig the holder stops dithering and goes straight there.
+      if (cur.idle >= 20 || rng.next() < 0.6) return approach(cur, chest[0]);
     }
   }
   if (cur.looseKey && cur.holder === null && rng.next() < 0.5) return approach(cur, cur.looseKey);
@@ -111,6 +113,7 @@ function randomTurn(s, rng) {
     for (let y = 0; y < cur.rows; y++) for (let x = 0; x < cur.cols; x++) if (canDigTile(cur, x, y)) targets.push({ x, y });
     return targets.length ? approach(cur, rng.pick(targets)) : pass(cur);
   }
+  if (cur.idle >= 20 && digs.length) return goAndDig(cur, rng.pick(digs)); // enough chasing: somebody dig
   const k = rng.int(n);
   if (k < digs.length) return goAndDig(cur, digs[k]);
   const spot = rng.pick(spots);

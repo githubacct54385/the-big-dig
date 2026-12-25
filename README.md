@@ -5,7 +5,7 @@ A digging game for a 6-year-old and a grown-up, one keyboard, 2 to 4 players. Ta
 ## How to play
 1. **Pick your players.** 2 to 4 players share one keyboard (or mouse). Choose a name and an animal, how many levels, whether stealing the key is free, and whether friendly critters and monsters are on.
 2. **Move, then dig.** On your turn, walk up to 2 squares to a bright square, then dig the square you stand on. Every square hides something: a coin, a gem, a power-up, the shared key, a treasure chest, or just sand.
-3. **Find the key, open the chest.** One player holds the key at a time and other players can steal it by standing next to them. Carry it to the locked chest and dig the chest on a still turn to open it.
+3. **Find the key, open the chest.** One player holds the key at a time and other players can steal it by standing next to them. Carry it to the locked chest and dig the chest on a still turn to open it. The key is never hidden right beside that chest (or the guardian who sleeps on it).
 4. **Drop to the next level.** Opening the locked chest sends everyone down to a new biome, from grass to dirt, stone, ore mines, surprise biomes and a finale.
 5. **Win trophies.** The player with the most coins at the end wins, and everyone collects fun trophies.
 
@@ -84,7 +84,7 @@ npm run serve      # http://localhost:8080
 | M / N | Music on or off / sounds on or off |
 | Esc (twice) | Stop the game |
 
-Each turn you **move, then dig where you stand**. Bright squares show where you can walk (the number is the steps it costs). Stand next to the player with the key to steal it. **Hazards** (nothing hurts and nobody loses coins): a grey ROCK blocks the way until a bomb smashes it, MUD costs 2 steps to walk onto, and a HOLE can be walked across but you cannot stop on it. **The bomb (B)** blows up your row, and also blows back any player right next to you: they cannot walk on their next turn, and if they hold the key they drop it (even while it is protected, the one thing that beats protection), ready for anyone to walk onto. A chest needs a still turn: walk onto it, then dig it on your next turn. A grappling hook lets you zip across the board or grab the key from up to 3 squares away.
+Each turn you **move, then dig where you stand**. Bright squares show where you can walk (the number is the steps it costs). Stand next to the player with the key to steal it. **Hazards** (nothing hurts and nobody loses coins): a grey ROCK blocks the way until a bomb smashes it, MUD costs 2 steps to walk onto, and a HOLE can be walked across but you cannot stop on it. **The bomb (B)** blows up your row, and also blows back any player right next to you: they cannot walk on their next turn, and if they hold the key they drop it (even while it is protected, the one thing that beats protection), ready for anyone to walk onto. The locked chest needs a still turn: walk onto it, then dig it on your next turn. The plain chest needs no key (4 coins) but is buried deep: it takes 2 or 3 digs, one per turn, and shows how many are left. The work stays in the ground, so if you walk away or get pushed off, somebody else can finish it and take the treasure. A grappling hook lets you zip across the board or grab the key from up to 3 squares away.
 
 ## Develop
 No install, no build. `npm test`, `npm run check`, `npm run playtest`. See `agents.md` for the architecture rules and `docs/` for playtest results and the live-playtest feedback log template.

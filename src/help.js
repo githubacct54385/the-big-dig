@@ -30,8 +30,8 @@ export const PAGES = [
     rows: [
       { icon: 'key', head: 'The key', lines: ['Dig it up to carry it. Only the', 'key holder can open the locked chest.'] },
       { icon: 'lockedChest', head: 'Locked chest', lines: [`Worth ${RULES.lockedChestValue} points! Needs the key.`] },
-      { icon: 'chest', head: 'Plain chest', lines: [`Worth ${RULES.plainChestValue} points. No key needed.`] },
-      { badge: '!', head: 'Be still to open it', lines: ['Walk onto a chest on one turn.', 'Dig it open on your NEXT turn.'] },
+      { icon: 'chest', head: 'Plain chest', lines: [`Worth ${RULES.plainChestValue} points, no key. Buried`, `deep: it takes ${RULES.plainChestDigs.join(' or ')} digs.`] },
+      { badge: '!', head: 'Be still to open it', lines: ['Walk onto the locked chest on one', 'turn. Dig it open on your NEXT turn.'] },
     ],
   },
   {
