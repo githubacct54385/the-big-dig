@@ -1,11 +1,11 @@
 // Pure helpers for animations: timing, messages and easing. No DOM, canvas, audio or clock here,
 // so the rules for "what do we tell the players?" can be tested like the game rules.
 
-const OUTCOMES = ['coin', 'gem', 'powerup', 'key', 'sand', 'locked', 'chest'];
+const OUTCOMES = ['coin', 'gem', 'powerup', 'key', 'sand', 'locked', 'chestDig', 'chest'];
 
 // How long the shovel digs before the reveal (seconds). Bigger finds build more suspense.
-const SUSPENSE = { sand: 0.7, coin: 0.95, gem: 1.15, powerup: 1.15, locked: 1.5, key: 1.9, chest: 2.1 };
-const JABS = { sand: 2, coin: 2, gem: 3, powerup: 3, locked: 3, key: 4, chest: 4 };
+const SUSPENSE = { sand: 0.7, coin: 0.95, gem: 1.15, powerup: 1.15, locked: 1.5, chestDig: 1.3, key: 1.9, chest: 2.1 };
+const JABS = { sand: 2, coin: 2, gem: 3, powerup: 3, locked: 3, chestDig: 3, key: 4, chest: 4 };
 
 // If these events came from a dig, return its outcome event (with x and y). Otherwise null.
 export function digOutcome(events) {
@@ -49,6 +49,7 @@ export function foundMessage(e, name) {
     case 'locked': return e.holder
       ? { icon: 'lockedChest', tone: 'purple', title: 'Your chest!', sub: 'Stay put. Dig here next turn to open it' }
       : { icon: 'lockedChest', tone: 'purple', title: 'A locked chest!', sub: 'Somebody needs the key' };
+    case 'chestDig': return { icon: 'chest', tone: 'purple', title: 'A buried chest!', sub: `${plural(e.left, 'more dig')} to get it out` };
     case 'chest': return { icon: 'chest', tone: 'gold', title: `TREASURE! ${plural(e.value, 'coin')}!`, sub: `${name} opened the chest` };
     default: return null;
   }

@@ -6,6 +6,12 @@ Rules tested: a turn is **move up to 2 steps, then dig where you stand** (or ste
 
 "Random" bots pick a random square they can reach and dig it, steal when next to the holder, use power-ups 30% of the time, and a key holder standing on a found chest opens it (and now and then walks to it). "Greedy" bots walk to visible chests and keys, chase the holder, bomb the densest row and use detectors, planning around boulders, mud and sinkholes. After 8 turns in a row with no dig a greedy bot wanders like a random one (a stalemate breaker). Both only use information a human could see.
 
+## Round 4 re-run (2026-12-25): key kept away from the locked chest, unlocked chest takes 2 or 3 digs
+`node scripts/playtest.js --games 400` (the CI run) passes with Monsters off and on: 0 stuck games, 0 endless chases, 0 broken protections. The 10,000-game tables below were not re-run.
+- Games are longer: with all-greedy bots and Monsters off, 2 players average 138 turns (was 113 before this change), and other player counts are up by about 30%.
+- The unlocked chest still ends most levels in bot games. In 100 games per row with Monsters on it ended 76 to 84% of levels with greedy bots (was 77 to 88%) and 89 to 95% with random bots (was 88 to 95%). Bots do not contest a half-dug chest much, so judge this from live play.
+- Bot fixes this needed: a bot standing on a half-dug chest keeps digging; bots take a trap or pad before shuffling sideways forever; after 20 turns with no dig, random play digs instead of stealing and the key holder heads straight for the chest.
+
 ## Round 3 re-run (2026-12-23): teleport pads, traps, shield, crystal golem, one-punch plants
 `node scripts/playtest.js --games 400` passes with Monsters off and on: 0 stuck games, 0 endless chases, 0 broken protections, and 0 of 24,000 audited levels with an unreachable square (the audit now covers pads and traps too). Seat win rates sit within the usual noise for 400 games (a few rows land 3 to 5 points off, which the 10,000-game runs above do not show).
 What the bots found and what changed:

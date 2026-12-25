@@ -516,3 +516,38 @@ test('independent audit: replay events and check no steal happened while protect
     } });
   }
 });
+
+test('the unlocked chest takes several digs; the work stays in the ground for whoever digs next', () => {
+  let s = sandy(mk({ players: 2 }));
+  s = withTile(s, 1, 2, { kind: 'chest', locked: false, value: 4, digsLeft: 3 });
+  s = goDig(s, 1, 2);
+  assert.equal(s.phase, 'playing');
+  assert.equal(s.active, 1, 'the dig ends the turn');
+  assert.deepEqual(s.events.map((e) => e.type).slice(0, 2), ['dig', 'chestDig']);
+  const t = () => s.tiles[2 * s.cols + 1];
+  assert.deepEqual([t().revealed, t().dug, t().digsLeft], [true, false, 2]);
+  s = idleTurn(s);
+  s = dig(s); // still standing on it
+  assert.equal(t().digsLeft, 1);
+  s = idleTurn(s);
+  s = moveTo(s, 1, 1); // walks off instead of finishing
+  s = pass(s);
+  s = goDig(place(s, 1, 2, 2), 1, 2); // the other player finishes the job and gets the treasure
+  assert.equal(s.phase, 'levelEnd');
+  assert.equal(s.players[1].money, RULES.plainChestValue);
+});
+
+test('every level: the key is never hidden near the locked chest, and the unlocked chest is 2 or 3 digs deep', () => {
+  const depths = new Set();
+  for (let n = 2; n <= 4; n++) {
+    const { cols } = boardSize(n);
+    for (let seed = 0; seed < 300; seed++) {
+      const { tiles } = generateLevel(seed, seed % 10, 'stone', n, true, { levels: 10 });
+      const at = (pred) => { const i = tiles.findIndex(pred); return { x: i % cols, y: Math.floor(i / cols) }; };
+      const key = at((t) => t.kind === 'key'), chest = at((t) => t.kind === 'chest' && t.locked);
+      assert.ok(Math.abs(key.x - chest.x) + Math.abs(key.y - chest.y) >= RULES.keyMinFromChest, `seed ${seed}, ${n} players`);
+      depths.add(tiles.find((t) => t.kind === 'chest' && !t.locked).digsLeft);
+    }
+  }
+  assert.deepEqual([...depths].sort(), RULES.plainChestDigs);
+});

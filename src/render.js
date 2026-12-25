@@ -495,7 +495,7 @@ function drawTile(ctx, s, x, y, ui) {
       ctx.shadowColor = '#fff6a8'; ctx.shadowBlur = 18 + 6 * Math.sin(ui.t * 4);
       drawIcon(ctx, k, r.x + r.w / 2, r.y + r.h / 2 - 4, r.w * 0.62);
       ctx.restore();
-      text(ctx, k === 'key' ? 'KEY' : k === 'lockedChest' ? 'LOCKED' : 'CHEST', r.x + r.w / 2, r.y + r.h - 14, { size: 13, color: '#fff', align: 'center', stroke: '#000' });
+      text(ctx, k === 'key' ? 'KEY' : k === 'lockedChest' ? 'LOCKED' : `${t.digsLeft ?? 1} DIG${t.digsLeft > 1 ? 'S' : ''}`, r.x + r.w / 2, r.y + r.h - 14, { size: 13, color: '#fff', align: 'center', stroke: '#000' });
     }
     if (anim) drawDigAnim(ctx, anim, ui, b, r);
   }
